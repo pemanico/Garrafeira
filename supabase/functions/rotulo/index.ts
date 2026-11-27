@@ -5,6 +5,7 @@
 //   ANTHROPIC_API_KEY   chave da Anthropic
 //   GEMINI_API_KEY      chave do Google AI Studio
 //   XAI_API_KEY         chave da xAI (console.x.ai)
+//   SERPER_API_KEY      chave do serper.dev (resultados do Google) — motor "google": visita as 10 primeiras lojas
 // Opcionais:
 //   MODELO_CLAUDE       (por omissão claude-sonnet-5-5)
 //   MODELO_GEMINI       (por omissão gemini-3.6-flash)
@@ -12,6 +13,7 @@
 //   ORIGENS             origens permitidas no CORS, separadas por vírgula
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { extrairJSON, juntar, resumir, type Oferta } from "./precos.ts";
+import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto } from "./lojas.ts";
 
 const MODELO_CLAUDE = Deno.env.get("MODELO_CLAUDE") || Deno.env.get("MODELO") || "claude-sonnet-5-5";
 const MODELO_GEMINI = Deno.env.get("MODELO_GEMINI") || "gemini-3.6-flash";
@@ -19,9 +21,10 @@ const MODELO_GROK = Deno.env.get("MODELO_GROK") || "grok-4.7";
 const ORIGENS = (Deno.env.get("ORIGENS") ||
   "https://garrafeira-seven.vercel.app,http://localhost:8000").split(",").map((s) => s.trim());
 const MAX_IMG = 6_000_000; // caracteres base64 (~4,5 MB)
-type Motor = "claude" | "gemini" | "grok";
-const MOTORES: Motor[] = ["claude", "gemini", "grok"];
-const CHAVE: Record<Motor, string> = { claude: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY", grok: "XAI_API_KEY" };
+type Motor = "claude" | "gemini" | "grok" | "google";
+const MOTORES: Motor[] = ["claude", "gemini", "grok", "google"];
+const LLMS: Motor[] = ["claude", "gemini", "grok"]; // os que leem rótulos
+const CHAVE: Record<Motor, string> = { claude: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY", grok: "XAI_API_KEY", google: "SERPER_API_KEY" };
 
 const cors = (req: Request) => {
   const o = req.headers.get("origin") || "";
@@ -240,13 +243,83 @@ async function precosGrok(v: Record<string, unknown>, desc: string): Promise<Bru
   return { ofertas, vistos: g.urls, notas: j.notas || "" };
 }
 
+/* ---------------- Google + lojas (Serper + leitura das páginas) ---------------- */
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+async function buscarPagina(url: string, ms = 9000): Promise<{ html: string; status: number }> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, redirect: "follow", headers: { "user-agent": UA, "accept": "text/html,application/xhtml+xml", "accept-language": "pt-PT,pt;q=0.9" } });
+    if (!r.ok) return { html: "", status: r.status };
+    const txt = await r.text();
+    return { html: txt.slice(0, 2_500_000), status: r.status };
+  } catch (e) {
+    return { html: "", status: (e as Error).name === "AbortError" ? 408 : 0 };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
+  const key = Deno.env.get("SERPER_API_KEY");
+  if (!key) throw new Error("Falta o secret SERPER_API_KEY na Supabase.");
+  const q = [v.produtor, v.nome, v.ano || "", "preço"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  const r = await fetch("https://google.serper.dev/search", {
+    method: "POST",
+    headers: { "X-API-KEY": key, "content-type": "application/json" },
+    body: JSON.stringify({ q, gl: "pt", hl: "pt-pt", num: 20 }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Google/Serper " + r.status + ": " + (j?.message || JSON.stringify(j)));
+  // As 10 primeiras lojas (sem repetir domínio; sem sites que não vendem).
+  const vistos = new Set<string>();
+  const lojas: { url: string; titulo: string; host: string }[] = [];
+  for (const o of j.organic || []) {
+    if (!o.link || !eLoja(o.link)) continue;
+    const host = new URL(o.link).hostname.replace(/^www\./, "");
+    if (vistos.has(host)) continue;
+    vistos.add(host);
+    lojas.push({ url: o.link, titulo: o.title || "", host });
+    if (lojas.length >= 10) break;
+  }
+  const anoAlvo = v.ano ? parseInt(String(v.ano)) : null;
+  const clAlvo = formatoNoTexto(String(v.formato || "75cl")) ?? 75;
+  const ofertas: Oferta[] = await Promise.all(lojas.map(async (l) => {
+    const base = { loja: l.host, url: l.url, motor: "google" } as Oferta;
+    const pg = await buscarPagina(l.url);
+    if (!pg.html) {
+      const motivo = pg.status === 403 || pg.status === 429 ? "a loja bloqueou a leitura" : pg.status === 408 ? "a página não respondeu a tempo" : "página indisponível" + (pg.status ? " (" + pg.status + ")" : "");
+      return { ...base, preco: null, incluido: false, motivo };
+    }
+    const lp = lerPagina(pg.html);
+    const nome = lp.nome || l.titulo;
+    const anosPag = anosNoTexto(nome);
+    const fPag = formatoNoTexto(nome);
+    const fora = confere(nome, { produtor: String(v.produtor || ""), nome: String(v.nome || ""), ano: anoAlvo, cl: clAlvo });
+    const o: Oferta = {
+      ...base,
+      preco: lp.preco,
+      moeda: lp.moeda || "EUR",
+      ano: anosPag.length === 1 ? anosPag[0] : null,
+      formato: fPag ? fPag + "cl" : null,
+      verificado: lp.preco != null,
+    };
+    if (lp.preco == null) return { ...o, incluido: false, motivo: "sem preço legível na página" };
+    if (lp.disponivel === false) return { ...o, incluido: false, motivo: "esgotado" };
+    if (fora) return { ...o, incluido: false, motivo: fora };
+    return o;
+  }));
+  const notas = lojas.length ? "" : "A pesquisa Google não devolveu lojas para este vinho.";
+  return { ofertas, vistos: lojas.map((l) => l.url), notas };
+}
+
 async function precos(v: Record<string, unknown>, motores: Motor[]) {
   const desc = [v.produtor, v.nome, v.ano || "NV", v.formato || "75cl"].filter(Boolean).join(" · ");
   const alvo = { ano: v.ano as any, formato: v.formato as any };
   const corre = async (m: Motor) => {
     const t0 = Date.now();
     try {
-      const b = m === "claude" ? await precosClaude(v, desc) : m === "gemini" ? await precosGemini(v, desc) : await precosGrok(v, desc);
+      const b = m === "claude" ? await precosClaude(v, desc) : m === "gemini" ? await precosGemini(v, desc) : m === "grok" ? await precosGrok(v, desc) : await precosGoogle(v);
       return { m, b, res: { ...resumir(b.ofertas, b.vistos, alvo), notas: b.notas, ms: Date.now() - t0 } };
     } catch (e) {
       return { m, b: null, res: { min: null, max: null, medio: null, n: 0, ofertas: [], notas: "", ms: Date.now() - t0, erro: String((e as Error).message || e) } };
@@ -276,8 +349,12 @@ async function precos(v: Record<string, unknown>, motores: Motor[]) {
 
 /* ---------------- HTTP ---------------- */
 function escolher(pedido: unknown, ambosPermitido: boolean): Motor[] {
-  const disp = disponiveis();
-  if (!disp.length) throw new Error("Nenhuma chave configurada: cria ANTHROPIC_API_KEY, GEMINI_API_KEY e/ou XAI_API_KEY nos secrets da Supabase.");
+  // Ler rótulos (ambosPermitido=false) só com modelos de IA; o motor "google" só pesquisa preços.
+  const disp = disponiveis().filter((m) => ambosPermitido || LLMS.includes(m));
+  if (!ambosPermitido && pedido === "google") pedido = "todos";
+  if (!disp.length) throw new Error(ambosPermitido
+    ? "Nenhuma chave configurada: cria ANTHROPIC_API_KEY, GEMINI_API_KEY, XAI_API_KEY e/ou SERPER_API_KEY nos secrets da Supabase."
+    : "Para ler rótulos é preciso uma chave de IA: ANTHROPIC_API_KEY, GEMINI_API_KEY ou XAI_API_KEY.");
   if (pedido === "ambos" || pedido === "todos") return ambosPermitido ? disp : [disp[0]];
   if (MOTORES.includes(pedido as Motor)) {
     const m = pedido as Motor;
@@ -293,7 +370,7 @@ Deno.serve(async (req) => {
   try {
     if (!(await utilizador(req))) return json(req, { erro: "Sessão inválida. Entra na app outra vez." }, 401);
     const b = await req.json();
-    if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI, grok: MODELO_GROK });
+    if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI, grok: MODELO_GROK, google: "serper.dev + páginas das lojas" });
     if (b.acao === "identificar") {
       const img = String(b.imagem || "");
       const mt = String(b.tipo || "image/jpeg");

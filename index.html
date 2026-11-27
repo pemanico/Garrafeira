@@ -249,7 +249,7 @@ function vIA(d,novo){
     h+='<div class="mkt"><b>Preços em lojas portuguesas</b><span class="note"> · '+dataPT(d.pem)+'</span>'+
       vCmp(d)+(tem?'<div class="nums"><div><span class="note">Mais barato</span><b>'+eur2(d.pmin)+'</b></div><div><span class="note">Média</span><b>'+eur2(d.pmed)+'</b></div><div><span class="note">Mais caro</span><b>'+eur2(d.pmax)+'</b></div></div><p class="note">'+fontes.filter(o=>o.incluido).length+' loja(s) da mesma colheita e formato.</p>'+cmp
         :'<p class="note">Não encontrei preços comparáveis (mesma colheita e formato) em lojas portuguesas.</p>')+
-      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?eur2(o.preco):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
+      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')'+(fontes.some(o=>o.verificado)?' · ✓ = preço lido na página da loja':'')+'</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?eur2(o.preco)+(o.verificado?' <span title="Preço lido na página da loja">✓</span>':''):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
       (novo?'<p class="note">Guarda a ficha para manter estes preços.</p>':'')+'</div>';
   }
   return h;
@@ -279,7 +279,7 @@ async function reduzir(file){
   return c.toDataURL('image/jpeg',.85).split(',')[1];
 }
 const FORMATOS=['37,5cl','50cl','75cl','150cl','300cl'];
-const MOTORES=[['todos','Todos (comparar)'],['claude','Claude'],['gemini','Gemini'],['grok','Grok']],MN={claude:'Claude',gemini:'Gemini',grok:'Grok',ambos:'Vários'};
+const MOTORES=[['todos','Todos (comparar)'],['google','Google (lojas)'],['claude','Claude'],['gemini','Gemini'],['grok','Grok']],MN={claude:'Claude',gemini:'Gemini',grok:'Grok',google:'Google',ambos:'Vários'};
 U.motor='todos';try{U.motor=localStorage.getItem('garrafeira-motor')||'todos';if(U.motor==='ambos')U.motor='todos'}catch(e){}
 async function lerRotulo(file){
   const d=U.draft;if(!d)return;U.ia={busy:true,msg:'A ler o rótulo… (até um minuto)'};render();

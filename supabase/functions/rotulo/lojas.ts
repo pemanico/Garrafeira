@@ -1,0 +1,170 @@
+// Ler o preço publicado numa página de produto de uma loja online, sem scrapers por loja.
+// Usa os dados estruturados que as lojas publicam para o Google (JSON-LD schema.org Product/Offer),
+// e, em alternativa, as meta tags product:price e a microdata itemprop="price".
+// Lógica pura (sem rede): testável fora do Deno.
+
+export type LeituraPagina = {
+  preco: number | null;
+  moeda: string | null;
+  nome: string | null;     // nome do produto (JSON-LD/og:title/<title>)
+  fonte: string | null;    // "json-ld" | "meta" | "microdata"
+  disponivel: boolean | null;
+};
+
+const decodeEnt = (s: string) =>
+  s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&nbsp;/g, " ");
+
+export const numero = (v: unknown): number | null => {
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  if (typeof v !== "string") return null;
+  const s = v.replace(/[^\d,.\-]/g, "");
+  if (!s) return null;
+  const norm = /,\d{1,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  const n = parseFloat(norm);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const tipos = (o: any): string[] => {
+  const t = o?.["@type"];
+  return (Array.isArray(t) ? t : [t]).filter(Boolean).map((x: string) => String(x).toLowerCase().replace(/^.*[/#]/, ""));
+};
+
+// Percorre qualquer estrutura JSON-LD (arrays, @graph, aninhados) e devolve os objetos Product.
+function produtos(no: any, out: any[] = [], prof = 0): any[] {
+  if (!no || typeof no !== "object" || prof > 8) return out;
+  if (Array.isArray(no)) { for (const x of no) produtos(x, out, prof + 1); return out; }
+  const t = tipos(no);
+  if (t.includes("product") || t.includes("productgroup") || t.includes("individualproduct")) out.push(no);
+  for (const k of Object.keys(no)) if (k !== "offers" && typeof no[k] === "object") produtos(no[k], out, prof + 1);
+  return out;
+}
+
+function ofertas(p: any): { preco: number | null; moeda: string | null; disponivel: boolean | null }[] {
+  const r: { preco: number | null; moeda: string | null; disponivel: boolean | null }[] = [];
+  const visita = (o: any) => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) { o.forEach(visita); return; }
+    const spec = Array.isArray(o.priceSpecification) ? o.priceSpecification[0] : o.priceSpecification;
+    const preco = numero(o.price ?? o.lowPrice ?? spec?.price);
+    const moeda = (o.priceCurrency ?? spec?.priceCurrency ?? null) as string | null;
+    const av = String(o.availability || "").toLowerCase();
+    const disponivel = av ? !/outofstock|soldout|discontinued/.test(av) : null;
+    if (preco != null) r.push({ preco, moeda: moeda ? String(moeda).toUpperCase() : null, disponivel });
+    if (o.offers) visita(o.offers);
+  };
+  visita(p.offers);
+  if (!r.length && Array.isArray(p.hasVariant)) for (const v of p.hasVariant) visita(v.offers);
+  return r;
+}
+
+const meta = (html: string, nome: string): string | null => {
+  const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${nome}["'][^>]*>`, "i");
+  const m = html.match(re);
+  if (!m) return null;
+  const c = m[0].match(/content=["']([^"']*)["']/i);
+  return c ? decodeEnt(c[1]).trim() : null;
+};
+
+export function lerPagina(html: string): LeituraPagina {
+  const vazio: LeituraPagina = { preco: null, moeda: null, nome: null, fonte: null, disponivel: null };
+  if (!html) return vazio;
+  const titulo = (() => {
+    const og = meta(html, "og:title");
+    if (og) return og;
+    const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    return t ? decodeEnt(t[1]).replace(/\s+/g, " ").trim() : null;
+  })();
+
+  // 1) JSON-LD
+  const blocos = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const b of blocos) {
+    let j: any;
+    try { j = JSON.parse(b[1].trim()); } catch {
+      try { j = JSON.parse(b[1].trim().replace(/[\u0000-\u001f]+/g, " ")); } catch { continue; }
+    }
+    for (const p of produtos(j)) {
+      const of = ofertas(p);
+      if (!of.length) continue;
+      // Várias ofertas: prefere EUR e disponível, depois a mais barata.
+      of.sort((a, b) => Number(b.moeda === "EUR") - Number(a.moeda === "EUR") || Number(b.disponivel !== false) - Number(a.disponivel !== false) || (a.preco! - b.preco!));
+      const o = of[0];
+      return { preco: o.preco, moeda: o.moeda || "EUR", nome: p.name ? decodeEnt(String(p.name)) : titulo, fonte: "json-ld", disponivel: o.disponivel };
+    }
+  }
+
+  // 2) Meta tags (Open Graph / Facebook product)
+  const pm = numero(meta(html, "product:price:amount") || meta(html, "og:price:amount") || "");
+  if (pm != null) {
+    const moeda = meta(html, "product:price:currency") || meta(html, "og:price:currency") || "EUR";
+    return { preco: pm, moeda: moeda.toUpperCase(), nome: titulo, fonte: "meta", disponivel: null };
+  }
+
+  // 3) Microdata itemprop="price"
+  const mi = html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']|content=["']([^"']+)["'][^>]*itemprop=["']price["']/i);
+  const pmi = mi ? numero(mi[1] || mi[2]) : null;
+  if (pmi != null) {
+    const mc = html.match(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Za-z]{3})["']|content=["']([A-Za-z]{3})["'][^>]*itemprop=["']priceCurrency["']/i);
+    return { preco: pmi, moeda: ((mc && (mc[1] || mc[2])) || "EUR").toUpperCase(), nome: titulo, fonte: "microdata", disponivel: null };
+  }
+  return { ...vazio, nome: titulo };
+}
+
+/* ---------- O produto da página é o nosso vinho? ---------- */
+
+const semAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const PALAVRAS_VAZIAS = new Set(["de", "da", "do", "das", "dos", "e", "o", "a", "the", "vinho", "wine", "tinto", "branco", "rose",
+  "red", "white", "doc", "doc.", "igp", "vr", "regional", "quinta", "herdade", "casa", "75cl", "cl", "garrafa"]);
+const fichas = (s: string) => semAcentos(s).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !PALAVRAS_VAZIAS.has(w) && !/^(19|20)\d\d$/.test(w));
+
+export const anosNoTexto = (s: string): number[] => [...new Set((s.match(/\b(19[5-9]\d|20[0-4]\d)\b/g) || []).map(Number))];
+
+// "1,5 L", "150cl", "Magnum", "37,5 cl", "0.375l", "3L" → cl. Nada → null.
+export function formatoNoTexto(s: string): number | null {
+  const t = semAcentos(s);
+  if (/\bmagnum\b/.test(t)) return 150;
+  if (/\bjeroboam\b|\bdouble magnum\b/.test(t)) return 300;
+  if (/\bmeia garrafa\b|\bhalf bottle\b/.test(t)) return 37.5;
+  const m = t.match(/\b(\d+(?:[.,]\d+)?)\s*(cl|ml|l|lt|litros?)\b/);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(",", "."));
+  const u = m[2];
+  const cl = u === "ml" ? v / 10 : u.startsWith("l") ? v * 100 : v;
+  return Math.round(cl * 10) / 10;
+}
+
+/**
+ * Compara o nome do produto na página com o vinho procurado.
+ * Devolve null se corresponde, ou o motivo da exclusão.
+ */
+export function confere(nomePagina: string, alvo: { produtor?: string; nome?: string; ano?: number | null; cl?: number }): string | null {
+  const np = nomePagina || "";
+  const procuradas = [...new Set(fichas([alvo.produtor || "", alvo.nome || ""].join(" ")))];
+  if (procuradas.length) {
+    const tem = new Set(fichas(np));
+    const achadas = procuradas.filter((w) => tem.has(w)).length;
+    // Exige a maior parte das palavras do nome do vinho (≥ 60%, mínimo 1).
+    if (achadas < Math.max(1, Math.ceil(procuradas.length * 0.6))) return "outro produto na página";
+  }
+  const anos = anosNoTexto(np);
+  if (alvo.ano && anos.length && !anos.includes(alvo.ano)) return "colheita " + anos.join("/");
+  const f = formatoNoTexto(np);
+  if (f && alvo.cl && Math.abs(f - alvo.cl) > 1) return "formato " + f + "cl";
+  return null;
+}
+
+/* ---------- Resultados de pesquisa: só lojas ---------- */
+
+// Sites que aparecem nas pesquisas de vinhos mas não vendem (ou não têm preço comparável).
+const NAO_LOJAS = [
+  "vivino.com", "wine-searcher.com", "cellartracker.com", "wikipedia.org", "facebook.com", "instagram.com",
+  "youtube.com", "tiktok.com", "x.com", "twitter.com", "pinterest.", "linkedin.com", "reddit.com",
+  "tripadvisor.", "decanter.com", "winespectator.com", "jancisrobinson.com", "robertparker.com",
+  "vinhosdoporto.", "revistadevinhos.pt", "essenciadovinho.", "google.", "ebay.", "olx.pt",
+  "idealo.", "kuantokusta.pt", "wikidata.org",
+];
+export const eLoja = (url: string): boolean => {
+  let h = "";
+  try { h = new URL(url).hostname.toLowerCase(); } catch { return false; }
+  return !NAO_LOJAS.some((d) => h === d || h.endsWith("." + d) || (d.endsWith(".") && (h.includes("." + d) || h.startsWith(d))));
+};

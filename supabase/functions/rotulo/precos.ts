@@ -10,7 +10,8 @@ export type Oferta = {
   formato?: string | null;
   incluido?: boolean;
   motivo?: string;
-  motor?: string;    // claude | gemini | ambos
+  motor?: string;    // claude | gemini | grok | google | ambos
+  verificado?: boolean; // preço lido na própria página da loja
   dominio?: string;  // domínio confirmado (quando o url é um redirect da pesquisa)
 };
 
@@ -83,8 +84,10 @@ export function resumir(
     const moeda = (o.moeda || "EUR").toUpperCase();
     const anoO = o.ano ? parseInt(String(o.ano)) : null;
     const clO = cl(o.formato);
-    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null, ...(o.motor ? { motor: o.motor } : {}), ...(o.dominio ? { dominio: o.dominio } : {}) };
+    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null, ...(o.motor ? { motor: o.motor } : {}), ...(o.dominio ? { dominio: o.dominio } : {}), ...(o.verificado ? { verificado: true } : {}) };
     const fora = (motivo: string): Oferta => ({ ...base, incluido: false, motivo });
+    // Exclusão já decidida a montante (ex.: página não é deste vinho, página bloqueou).
+    if (o.incluido === false && o.motivo) return fora(o.motivo);
     if (!h) return fora("sem link");
     if (!vistos.has(h)) return fora("link não confirmado pela pesquisa");
     if (p == null || p <= 0) return fora("sem preço");
@@ -122,7 +125,8 @@ export function resumir(
 
 /**
  * Junta as ofertas de vários motores (já com o campo motor) numa só lista.
- * A mesma loja encontrada por dois motores fica uma vez, com motor "ambos" e o preço mais baixo.
+ * A mesma loja encontrada por dois motores fica uma vez, com motor "ambos"; ganha o preço lido na página,
+ * e entre preços do mesmo tipo o mais baixo.
  */
 export function juntar(listas: Oferta[][]): Oferta[] {
   const porLoja = new Map<string, Oferta>();
@@ -135,7 +139,9 @@ export function juntar(listas: Oferta[][]): Oferta[] {
       if (!ja) { porLoja.set(h, { ...o }); continue; }
       if (ja.motor !== o.motor) ja.motor = "ambos";
       const pa = num(ja.preco), po = num(o.preco);
-      if (po != null && (pa == null || po < pa)) { ja.preco = o.preco; ja.url = o.url; ja.dominio = o.dominio; ja.ano = o.ano ?? ja.ano; ja.formato = o.formato ?? ja.formato; }
+      // Um preço lido na página da loja ganha sempre a um preço dito por um modelo; entre iguais, o mais baixo.
+      const melhor = po != null && (pa == null || (!!o.verificado !== !!ja.verificado ? !!o.verificado : po < pa));
+      if (melhor) { ja.preco = o.preco; ja.url = o.url; ja.dominio = o.dominio; ja.verificado = o.verificado; ja.ano = o.ano ?? ja.ano; ja.formato = o.formato ?? ja.formato; }
     }
   }
   return [...porLoja.values(), ...semDominio];
