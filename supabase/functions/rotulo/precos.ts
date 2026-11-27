@@ -10,6 +10,8 @@ export type Oferta = {
   formato?: string | null;
   incluido?: boolean;
   motivo?: string;
+  motor?: string;    // claude | gemini | ambos
+  dominio?: string;  // domínio confirmado (quando o url é um redirect da pesquisa)
 };
 
 export type Resumo = {
@@ -20,9 +22,12 @@ export type Resumo = {
   ofertas: Oferta[];
 };
 
-const host = (u: string): string => {
+// Aceita URLs completos ou só domínios ("continente.pt").
+export const host = (u: string): string => {
+  const s = String(u || "").trim();
+  if (!s) return "";
   try {
-    return new URL(u).hostname.replace(/^www\./, "").toLowerCase();
+    return new URL(/^[a-z]+:\/\//i.test(s) ? s : "https://" + s).hostname.replace(/^www\./, "").toLowerCase();
   } catch {
     return "";
   }
@@ -74,11 +79,11 @@ export function resumir(
 
   const out: Oferta[] = (Array.isArray(ofertas) ? ofertas : []).map((o) => {
     const p = num(o.preco);
-    const h = host(o.url || "");
+    const h = host(o.dominio || o.url || "");
     const moeda = (o.moeda || "EUR").toUpperCase();
     const anoO = o.ano ? parseInt(String(o.ano)) : null;
     const clO = cl(o.formato);
-    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null };
+    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null, ...(o.motor ? { motor: o.motor } : {}), ...(o.dominio ? { dominio: o.dominio } : {}) };
     const fora = (motivo: string): Oferta => ({ ...base, incluido: false, motivo });
     if (!h) return fora("sem link");
     if (!vistos.has(h)) return fora("link não confirmado pela pesquisa");
@@ -113,6 +118,27 @@ export function resumir(
     n: ps.length,
     ofertas: out,
   };
+}
+
+/**
+ * Junta as ofertas de vários motores (já com o campo motor) numa só lista.
+ * A mesma loja encontrada por dois motores fica uma vez, com motor "ambos" e o preço mais baixo.
+ */
+export function juntar(listas: Oferta[][]): Oferta[] {
+  const porLoja = new Map<string, Oferta>();
+  const semDominio: Oferta[] = [];
+  for (const l of listas) {
+    for (const o of l || []) {
+      const h = host(o.dominio || o.url || "");
+      if (!h) { semDominio.push(o); continue; }
+      const ja = porLoja.get(h);
+      if (!ja) { porLoja.set(h, { ...o }); continue; }
+      if (ja.motor !== o.motor) ja.motor = "ambos";
+      const pa = num(ja.preco), po = num(o.preco);
+      if (po != null && (pa == null || po < pa)) { ja.preco = o.preco; ja.url = o.url; ja.dominio = o.dominio; ja.ano = o.ano ?? ja.ano; ja.formato = o.formato ?? ja.formato; }
+    }
+  }
+  return [...porLoja.values(), ...semDominio];
 }
 
 // Extrai o primeiro objeto JSON de um texto (o modelo às vezes junta prosa).

@@ -78,6 +78,11 @@ button.danger{background:transparent;color:var(--warn);border-color:var(--warn)}
 .mkt ul{margin:8px 0 0;padding-left:18px}.mkt li{margin:3px 0}.mkt a{color:var(--ink)}.mkt li.out{opacity:.6}
 .lbl{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
 .busy{opacity:.7;pointer-events:none}
+.lbl .motor{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}.lbl .motor select{width:auto;min-height:44px}
+.cmp{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0;font-variant-numeric:tabular-nums}
+.cmp th,.cmp td{padding:5px 4px;text-align:right;border-bottom:1px solid var(--rule)}.cmp th[scope=row],.cmp thead th:first-child{text-align:left}
+.cmp thead th{color:var(--mute);font-weight:500}.cmp tr.tot th,.cmp tr.tot td{font-weight:600;border-bottom:0}
+.tag{font-size:11.5px;border:1px solid var(--rule);border-radius:99px;padding:0 6px;color:var(--mute)}
 @media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.btl{width:18px;height:18px}.btl::after{inset:6px}}
 @media(prefers-reduced-motion:no-preference){.wine{transition:border-color .2s}}
 </style>
@@ -93,7 +98,7 @@ const TIPOS=[['tinto','Tinto','#7a1027'],['branco','Branco','#e3d27a'],['rose','
 const TC=Object.fromEntries(TIPOS.map(t=>[t[0],t[2]])),TN=Object.fromEntries(TIPOS.map(t=>[t[0],t[1]]));
 const Y=new Date().getFullYear(),today=()=>new Date().toISOString().slice(0,10);
 const uid=()=>(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16)));
-const W=(o)=>Object.assign({id:uid(),nome:'',produtor:'',tipo:'tinto',regiao:'',pais:'Portugal',castas:'',ano:'',formato:'75cl',qtd:1,local:'',preco:'',compra:'',loja:'',de:'',ate:'',nota:0,notas:'',log:[],ex:false,pmin:'',pmax:'',pmed:'',pfontes:[],pem:''},o);
+const W=(o)=>Object.assign({id:uid(),nome:'',produtor:'',tipo:'tinto',regiao:'',pais:'Portugal',castas:'',ano:'',formato:'75cl',qtd:1,local:'',preco:'',compra:'',loja:'',de:'',ate:'',nota:0,notas:'',log:[],ex:false,pmin:'',pmax:'',pmed:'',pfontes:[],pem:'',pmot:{}},o);
 const SEED=()=>[
 W({nome:'Reserva Vinhas Velhas',produtor:'Quinta do Crasto',regiao:'Douro',castas:'Vinhas velhas misturadas',ano:2019,qtd:3,local:'Estante A · prateleira 2',preco:42,de:2024,ate:2034,ex:true}),
 W({nome:'Alvarinho',produtor:'Soalheiro',tipo:'branco',regiao:'Vinho Verde · Monção e Melgaço',castas:'Alvarinho',ano:2023,qtd:6,local:'Frigorífico de vinhos',preco:16,de:2024,ate:2027,ex:true}),
@@ -113,8 +118,8 @@ let migrado=false;try{migrado=!!localStorage.getItem('garrafeira-migrado')}catch
 const LOCAL=CLOUD&&!migrado?S.vinhos.filter(v=>!v.ex):[];
 if(CLOUD){S={v:1,ts:0,vinhos:[]};sb=window.supabase.createClient(CFG.url,CFG.anonKey)}
 const nul=v=>v===''||v==null?null:v;
-const toRow=v=>({id:v.id,nome:v.nome,produtor:v.produtor,tipo:v.tipo,regiao:v.regiao,pais:v.pais,castas:v.castas,ano:nul(v.ano),formato:v.formato,qtd:+v.qtd||0,localizacao:v.local,preco:nul(v.preco),compra:nul(v.compra),loja:v.loja,beber_de:nul(v.de),beber_ate:nul(v.ate),nota:+v.nota||0,notas:v.notas,preco_min:nul(v.pmin),preco_max:nul(v.pmax),preco_medio:nul(v.pmed),precos_fontes:v.pfontes||[],precos_em:nul(v.pem)});
-const fromRow=r=>W({id:r.id,nome:r.nome||'',produtor:r.produtor||'',tipo:r.tipo,regiao:r.regiao||'',pais:r.pais||'',castas:r.castas||'',ano:r.ano??'',formato:r.formato||'75cl',qtd:r.qtd,local:r.localizacao||'',preco:r.preco==null?'':+r.preco,compra:r.compra||'',loja:r.loja||'',de:r.beber_de??'',ate:r.beber_ate??'',nota:r.nota||0,notas:r.notas||'',pmin:r.preco_min==null?'':+r.preco_min,pmax:r.preco_max==null?'':+r.preco_max,pmed:r.preco_medio==null?'':+r.preco_medio,pfontes:r.precos_fontes||[],pem:r.precos_em||'',log:(r.aberturas||[]).slice().sort((a,b)=>a.data.localeCompare(b.data)).map(a=>({id:a.id,t:'beber',d:a.data,q:1,txt:a.notas||''}))});
+const toRow=v=>({id:v.id,nome:v.nome,produtor:v.produtor,tipo:v.tipo,regiao:v.regiao,pais:v.pais,castas:v.castas,ano:nul(v.ano),formato:v.formato,qtd:+v.qtd||0,localizacao:v.local,preco:nul(v.preco),compra:nul(v.compra),loja:v.loja,beber_de:nul(v.de),beber_ate:nul(v.ate),nota:+v.nota||0,notas:v.notas,preco_min:nul(v.pmin),preco_max:nul(v.pmax),preco_medio:nul(v.pmed),precos_fontes:v.pfontes||[],precos_em:nul(v.pem),precos_motores:v.pmot||{}});
+const fromRow=r=>W({id:r.id,nome:r.nome||'',produtor:r.produtor||'',tipo:r.tipo,regiao:r.regiao||'',pais:r.pais||'',castas:r.castas||'',ano:r.ano??'',formato:r.formato||'75cl',qtd:r.qtd,local:r.localizacao||'',preco:r.preco==null?'':+r.preco,compra:r.compra||'',loja:r.loja||'',de:r.beber_de??'',ate:r.beber_ate??'',nota:r.nota||0,notas:r.notas||'',pmin:r.preco_min==null?'':+r.preco_min,pmax:r.preco_max==null?'':+r.preco_max,pmed:r.preco_medio==null?'':+r.preco_medio,pfontes:r.precos_fontes||[],pem:r.precos_em||'',pmot:r.precos_motores||{},log:(r.aberturas||[]).slice().sort((a,b)=>a.data.localeCompare(b.data)).map(a=>({id:a.id,t:'beber',d:a.data,q:1,txt:a.notas||''}))});
 const q=async p=>{const {error}=await p;if(error)throw error};
 async function cloud(fn){if(!CLOUD)return;saveMsg='A sincronizar…';render();try{await fn();saveMsg='Sincronizado'}catch(e){saveMsg='Erro ao sincronizar: '+(e.message||e)}render()}
 async function cloudLoad(){const {data,error}=await sb.from('vinhos').select('*,aberturas(*)').order('created_at');if(error){saveMsg='Erro ao carregar: '+error.message}else{S.vinhos=data.map(fromRow);saveMsg='Sincronizado'}cloudReady=true;render()}
@@ -229,19 +234,28 @@ const dataPT=s=>{try{return new Date(s).toLocaleDateString('pt-PT',{day:'numeric
 function vIA(d,novo){
   if(!CLOUD||!sess)return '';
   const busy=U.ia&&U.ia.busy;
-  let h='<div class="lbl'+(busy?' busy':'')+'"><input type="file" id="foto" accept="image/*" capture="environment" hidden><button type="button" data-act="foto">📷 Ler rótulo</button><button type="button" class="ghost" data-act="precos">Pesquisar preços</button></div>';
+  let h='<div class="lbl'+(busy?' busy':'')+'"><input type="file" id="foto" accept="image/*" capture="environment" hidden><button type="button" data-act="foto">📷 Ler rótulo</button><button type="button" class="ghost" data-act="precos">Pesquisar preços</button><label class="motor">Motor<select id="motor">'+MOTORES.map(([k,n])=>'<option value="'+k+'"'+(U.motor===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label></div>';
   if(U.ia&&U.ia.msg)h+='<p class="note" role="status" style="margin-top:-6px">'+esc(U.ia.msg)+'</p>';
   if(d.pem){
     const tem=d.pmed!==''&&d.pmed!=null,pago=+d.preco||0;
     let cmp='';if(tem&&pago){const dif=Math.round((pago/d.pmed-1)*100);cmp='<p class="note">Pagaste '+eur2(pago)+' — '+(dif===0?'igual à média':Math.abs(dif)+'% '+(dif<0?'abaixo':'acima')+' da média')+'.</p>'}
     const fontes=(d.pfontes||[]);
     h+='<div class="mkt"><b>Preços em lojas portuguesas</b><span class="note"> · '+dataPT(d.pem)+'</span>'+
-      (tem?'<div class="nums"><div><span class="note">Mais barato</span><b>'+eur2(d.pmin)+'</b></div><div><span class="note">Média</span><b>'+eur2(d.pmed)+'</b></div><div><span class="note">Mais caro</span><b>'+eur2(d.pmax)+'</b></div></div><p class="note">'+fontes.filter(o=>o.incluido).length+' loja(s) da mesma colheita e formato.</p>'+cmp
+      vCmp(d)+(tem?'<div class="nums"><div><span class="note">Mais barato</span><b>'+eur2(d.pmin)+'</b></div><div><span class="note">Média</span><b>'+eur2(d.pmed)+'</b></div><div><span class="note">Mais caro</span><b>'+eur2(d.pmax)+'</b></div></div><p class="note">'+fontes.filter(o=>o.incluido).length+' loja(s) da mesma colheita e formato.</p>'+cmp
         :'<p class="note">Não encontrei preços comparáveis (mesma colheita e formato) em lojas portuguesas.</p>')+
-      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?eur2(o.preco):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
+      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?eur2(o.preco):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
       (novo?'<p class="note">Guarda a ficha para manter estes preços.</p>':'')+'</div>';
   }
   return h;
+}
+function vCmp(d){
+  const m=d.pmot||{},ks=Object.keys(m);if(ks.length<2)return ks.length===1?'<p class="note" style="margin:2px 0 0">Motor: '+esc(MN[ks[0]]||ks[0])+'</p>':'';
+  const c=v=>v==null||v===''?'—':eur2(v);
+  const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span title="'+esc(x.erro)+'">erro</span>':esc(x.n))+'</td></tr>';
+  let dif='';const a=m.claude,g=m.gemini;
+  if(a&&g&&a.medio!=null&&g.medio!=null){const dd=g.medio-a.medio,pc=Math.round(dd/((a.medio+g.medio)/2)*100);dif='<p class="note">Diferença entre médias: '+eur2(Math.abs(dd))+' ('+Math.abs(pc)+'%) — '+(Math.abs(pc)<=10?'os dois motores concordam.':(dd>0?'o Gemini':'o Claude')+' encontrou preços mais altos; vê as lojas.')+'</p>'}
+  else if(a&&g)dif='<p class="note">Só um dos motores encontrou preços comparáveis.</p>';
+  return '<table class="cmp"><thead><tr><th></th><th>Mín.</th><th>Média</th><th>Máx.</th><th>Lojas</th></tr></thead><tbody>'+ks.map(k=>row(esc(MN[k]||k),m[k])).join('')+row('Combinado',{min:d.pmin,medio:d.pmed,max:d.pmax,n:(d.pfontes||[]).filter(o=>o.incluido).length},true)+'</tbody></table>'+dif;
 }
 async function chamar(body){
   const {data,error}=await sb.functions.invoke('rotulo',{body});
@@ -257,26 +271,29 @@ async function reduzir(file){
   return c.toDataURL('image/jpeg',.85).split(',')[1];
 }
 const FORMATOS=['37,5cl','50cl','75cl','150cl','300cl'];
+const MOTORES=[['ambos','Ambos (comparar)'],['claude','Claude'],['gemini','Gemini']],MN={claude:'Claude',gemini:'Gemini',ambos:'Ambos'};
+U.motor='ambos';try{U.motor=localStorage.getItem('garrafeira-motor')||'ambos'}catch(e){}
 async function lerRotulo(file){
   const d=U.draft;if(!d)return;U.ia={busy:true,msg:'A ler o rótulo…'};render();
   try{
-    const r=await chamar({acao:'identificar',imagem:await reduzir(file),tipo:'image/jpeg'});
+    const r=await chamar({acao:'identificar',imagem:await reduzir(file),tipo:'image/jpeg',motor:U.motor});
     if(U.draft!==d)return;
     for(const k of ['produtor','nome','regiao','pais','castas'])if(r[k])d[k]=String(r[k]);
     if(r.ano&&+r.ano>1800)d.ano=parseInt(r.ano);
     if(TIPOS.some(t=>t[0]===r.tipo))d.tipo=r.tipo;
     const fm=String(r.formato||'').replace(/\s/g,'').replace(/^1,5l$/i,'150cl').replace(/^3l$/i,'300cl').replace(/^0,375l$/i,'37,5cl').toLowerCase();if(FORMATOS.includes(fm))d.formato=fm;
-    U.ia={msg:'Lido do rótulo'+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita antes de pesquisar preços.'};
+    U.ia={msg:'Lido do rótulo'+(r.motor?' por '+MN[r.motor]:'')+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita antes de pesquisar preços.'};
   }catch(e){U.ia={msg:'Não consegui ler o rótulo: '+e.message}}
   render();
 }
 async function pesquisarPrecos(){
   const d=U.draft;if(!d)return;if(!(d.produtor||'').trim()&&!(d.nome||'').trim()){U.ia={msg:'Preenche o produtor ou o nome do vinho (ou lê o rótulo) antes de pesquisar.'};return render()}U.ia={busy:true,msg:'A pesquisar preços em lojas portuguesas… (até um minuto)'};render();
   try{
-    const r=await chamar({acao:'precos',vinho:{produtor:d.produtor,nome:d.nome,ano:d.ano||null,formato:d.formato,regiao:d.regiao,tipo:d.tipo}});
+    const r=await chamar({acao:'precos',motor:U.motor,vinho:{produtor:d.produtor,nome:d.nome,ano:d.ano||null,formato:d.formato,regiao:d.regiao,tipo:d.tipo}});
     if(U.draft!==d)return;
     d.pmin=r.min??'';d.pmax=r.max??'';d.pmed=r.medio??'';d.pfontes=r.ofertas||[];d.pem=r.pesquisado_em;
-    U.ia={msg:r.n?'':(r.notas||'')};
+    d.pmot={};for(const [m,x] of Object.entries(r.motores||{}))d.pmot[m]={min:x.min,medio:x.medio,max:x.max,n:x.n,ms:x.ms,erro:x.erro||''};
+    U.ia={msg:[(r.erros||[]).length?'Atenção — '+r.erros.join(' · '):'',r.n?'':(r.notas||'')].filter(Boolean).join(' ')};
     if(S.vinhos.some(v=>v.id===d.id))commit();
   }catch(e){U.ia={msg:'Falhou a pesquisa de preços: '+e.message}}
   render();
@@ -296,6 +313,7 @@ root.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.b!==undefined&&U.beber){U.beber[t.dataset.b]=t.value}});
 root.addEventListener('change',e=>{const t=e.target;
   if(t.id==='foto'&&t.files&&t.files[0]){lerRotulo(t.files[0]);return}
+  if(t.id==='motor'){U.motor=t.value;try{localStorage.setItem('garrafeira-motor',t.value)}catch(e){}return}
   if(t.id==='ord'){U.ord=t.value;render()}
   if(t.dataset.d!==undefined&&U.draft){U.draft[t.dataset.d]=t.value;if(['de','ate','tipo'].includes(t.dataset.d))render()}});
 root.addEventListener('click',async e=>{

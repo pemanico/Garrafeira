@@ -75,3 +75,5 @@ alter table public.vinhos
   add column if not exists preco_medio  numeric(10,2) check (preco_medio >= 0),
   add column if not exists precos_fontes jsonb not null default '[]'::jsonb,
   add column if not exists precos_em    timestamptz;
+-- Resumo por motor (claude / gemini) para comparar
+alter table public.vinhos add column if not exists precos_motores jsonb not null default '{}'::jsonb;

@@ -12,6 +12,7 @@ Catálogo pessoal de vinhos — não é uma loja. Uma página HTML estática, co
 - **Exportar** CSV (`;`, para Excel) ou JSON; **importar** JSON.
 - **Login com email e palavra-passe** (Supabase Auth); "Esqueci-me" envia um link para definir uma nova. Sincronização entre dispositivos.
 - **Ler rótulo**: tira uma foto (no telemóvel abre a câmara) e a ficha é preenchida com produtor, vinho, colheita, região… Confirma sempre a colheita.
+- **Dois motores, à escolha ou em comparação**: Claude (Anthropic, pesquisa web) e Gemini (Google, Google Search). Em *Ambos*, a ficha mostra mínimo/média/máximo de cada um, o resultado combinado e a diferença entre médias; cada loja indica que motor a encontrou.
 - **Preços de mercado**: pesquisa o vinho em lojas online portuguesas e guarda o mais barato, a média e o mais caro, com as lojas e a data. Só entram ofertas da mesma colheita e formato, em euros, uma por loja, com link confirmado pela pesquisa; valores aberrantes (fora de 2,5× a mediana) são excluídos e mostrados à parte.
 
 ## Dois modos
@@ -36,12 +37,13 @@ Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no
 6. **Project Settings → API**: copia o *Project URL* e a *anon public key*.
 
 ### 1b. Leitura de rótulos e preços (opcional)
-A Edge Function [`supabase/functions/rotulo`](supabase/functions/rotulo) chama a Claude API (visão + pesquisa web).
-1. Cria uma chave em [console.anthropic.com](https://console.anthropic.com) e confirma que a **pesquisa web está ativa** na organização (Settings → Privacy/Features).
-2. Supabase → **Edge Functions → Secrets**: cria `ANTHROPIC_API_KEY`. Opcional: `MODELO` (por omissão `claude-sonnet-5-5`), `ORIGENS` (origens permitidas no CORS).
-3. Publicar/atualizar a função: `supabase functions deploy rotulo`.
+A Edge Function [`supabase/functions/rotulo`](supabase/functions/rotulo) usa a Claude API e/ou a Gemini API (visão + pesquisa web). Basta uma das chaves; com as duas, podes comparar.
+1. **Claude**: chave em [console.anthropic.com](https://console.anthropic.com), com a **pesquisa web ativa** na organização.
+2. **Gemini**: chave em [aistudio.google.com](https://aistudio.google.com/apikey). A pesquisa Google (*grounding*) é paga à parte por pesquisa.
+3. Supabase → **Edge Functions → Secrets**: `ANTHROPIC_API_KEY` e/ou `GEMINI_API_KEY`. Opcionais: `MODELO_CLAUDE` (por omissão `claude-sonnet-5-5`), `MODELO_GEMINI` (por omissão `gemini-3.6-flash`), `ORIGENS` (CORS).
+4. Publicar/atualizar a função: `supabase functions deploy rotulo`.
 
-A função exige uma sessão de utilizador (não basta a anon key) e as chaves nunca chegam ao browser. Custo indicativo: alguns cêntimos por pesquisa de preços.
+Os links do Gemini chegam como redirects da Google; a loja é confirmada pelo domínio que a pesquisa devolveu. A função exige uma sessão de utilizador (não basta a anon key) e as chaves nunca chegam ao browser. Custo indicativo: alguns cêntimos por pesquisa de preços.
 
 ### 2. `config.js`
 Preenche `url` e `anonKey`. A *anon key* é pública por desenho — a proteção está nas políticas RLS. **Nunca** coloques a `service_role` key neste ficheiro.
