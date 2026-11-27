@@ -257,7 +257,7 @@ function vIA(d,novo){
 function vCmp(d){
   const m=d.pmot||{},ks=Object.keys(m);if(ks.length<2)return ks.length===1?'<p class="note" style="margin:2px 0 0">Motor: '+esc(MN[ks[0]]||ks[0])+'</p>':'';
   const c=v=>v==null||v===''?'—':eur2(v);
-  const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span class="note" title="'+esc(x.erro)+'">sem resposta</span>':esc(x.n))+'</td></tr>';
+  const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span class="note" title="'+esc(x.erro)+'">'+(/429|quota/i.test(x.erro)?'sem quota':'sem resposta')+'</span>':esc(x.n))+'</td></tr>';
   let dif='';const com=ks.filter(k=>m[k].medio!=null);
   if(com.length>=2){const ms=com.map(k=>+m[k].medio),lo=Math.min(...ms),hi=Math.max(...ms),avg=ms.reduce((x,y)=>x+y,0)/ms.length,pc=Math.round((hi-lo)/avg*100);
     const kHi=com[ms.indexOf(hi)],kLo=com[ms.indexOf(lo)];
@@ -301,7 +301,8 @@ async function pesquisarPrecos(){
     if(U.draft!==d)return;
     d.pmin=r.min??'';d.pmax=r.max??'';d.pmed=r.medio??'';d.pfontes=r.ofertas||[];d.pem=r.pesquisado_em;
     d.pmot={};for(const [m,x] of Object.entries(r.motores||{}))d.pmot[m]={min:x.min,medio:x.medio,max:x.max,n:x.n,ms:x.ms,erro:x.erro||''};
-    const mot=Object.entries(r.motores||{}),falhou=mot.filter(([,x])=>x.erro).map(([m])=>MN[m]||m),ok=mot.filter(([,x])=>!x.erro).map(([m])=>MN[m]||m);
+    const razao=e=>/falta o secret/i.test(e)?'sem chave':/429|quota|rate.?limit/i.test(e)?'sem quota':/401|403|api.?key|unauthori|permission/i.test(e)?'chave recusada':/402|billing|credit|saldo/i.test(e)?'sem saldo':/5\d\d|overload|unavailable|timeout/i.test(e)?'serviço em baixo':'erro';
+    const mot=Object.entries(r.motores||{}),falhou=mot.filter(([,x])=>x.erro).map(([m,x])=>(MN[m]||m)+' ('+razao(x.erro)+')'),ok=mot.filter(([,x])=>!x.erro).map(([m])=>MN[m]||m);
     // Se pelo menos um motor respondeu, os que falharam ficam só como nota (sem erro).
     const nota=!falhou.length?'':ok.length?(falhou.join(' e ')+' não '+(falhou.length>1?'responderam':'respondeu')+' desta vez; os preços vêm de '+ok.join(' e ')+'.'):'Nenhum motor respondeu. Tenta outra vez daqui a pouco. (Detalhe: '+(r.erros||[]).join(' · ')+')';
     if(falhou.length&&ok.length)console.warn('Motores com erro:',r.erros);
