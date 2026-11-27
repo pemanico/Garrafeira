@@ -51,11 +51,13 @@ async function utilizador(req: Request): Promise<string | null> {
   return u && u.id && u.role === "authenticated" ? u.id : null;
 }
 
-const disponiveis = (): Motor[] => MOTORES.filter((m) => Deno.env.get(CHAVE[m]));
+// Chaves coladas no painel trazem muitas vezes espaços, mudanças de linha ou aspas a mais.
+const segredo = (n: string) => (Deno.env.get(n) || "").trim().replace(/^["'](.*)["']$/, "$1").trim();
+const disponiveis = (): Motor[] => MOTORES.filter((m) => segredo(CHAVE[m]));
 
 /* ---------------- Claude ---------------- */
 async function claude(body: Record<string, unknown>) {
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  const key = segredo("ANTHROPIC_API_KEY");
   if (!key) throw new Error("Falta o secret ANTHROPIC_API_KEY na Supabase.");
   let messages = body.messages as unknown[];
   const conteudo: any[] = [];
@@ -79,7 +81,7 @@ const textoClaude = (c: any[]) => c.filter((b) => b.type === "text").map((b) => 
 /* ---------------- Gemini ---------------- */
 // pensar: nível de raciocínio do Gemini 3 ("low" para tarefas simples como ler um rótulo; null = por omissão)
 async function gemini(parts: unknown[], comPesquisa: boolean, pensar: string | null = null) {
-  const key = Deno.env.get("GEMINI_API_KEY");
+  const key = segredo("GEMINI_API_KEY");
   if (!key) throw new Error("Falta o secret GEMINI_API_KEY na Supabase.");
   const pedir = (comPensar: boolean) => fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + MODELO_GEMINI + ":generateContent",
@@ -110,7 +112,7 @@ async function gemini(parts: unknown[], comPesquisa: boolean, pensar: string | n
 /* ---------------- Grok (xAI, Responses API) ---------------- */
 // esforco: nível de raciocínio ("low" para ler rótulos; null = por omissão do modelo)
 async function grok(content: unknown[], comPesquisa: boolean, esforco: string | null = null) {
-  const key = Deno.env.get("XAI_API_KEY");
+  const key = segredo("XAI_API_KEY");
   if (!key) throw new Error("Falta o secret XAI_API_KEY na Supabase.");
   const pedir = (comEsforco: boolean) => fetch("https://api.x.ai/v1/responses", {
     method: "POST",
@@ -261,7 +263,7 @@ async function buscarPagina(url: string, ms = 9000): Promise<{ html: string; sta
 }
 
 async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
-  const key = Deno.env.get("SERPER_API_KEY");
+  const key = segredo("SERPER_API_KEY");
   if (!key) throw new Error("Falta o secret SERPER_API_KEY na Supabase.");
   const q = [v.produtor, v.nome, v.ano || "", "preço"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   const r = await fetch("https://google.serper.dev/search", {
