@@ -10,7 +10,9 @@ Catálogo pessoal de vinhos — não é uma loja. Uma página HTML estática, co
 - **Janela de consumo**: *Beber agora*, *Passou da janela*, *Guardar até…* ou *Sem janela*; a lista ordena pelo mais urgente.
 - **Pesquisa e filtros** por tipo e janela, incluindo vinhos já bebidos.
 - **Exportar** CSV (`;`, para Excel) ou JSON; **importar** JSON.
-- **Login por link no email** (Supabase Auth) e sincronização entre dispositivos.
+- **Login com email e palavra-passe** (Supabase Auth); "Esqueci-me" envia um link para definir uma nova. Sincronização entre dispositivos.
+- **Ler rótulo**: tira uma foto (no telemóvel abre a câmara) e a ficha é preenchida com produtor, vinho, colheita, região… Confirma sempre a colheita.
+- **Preços de mercado**: pesquisa o vinho em lojas online portuguesas e guarda o mais barato, a média e o mais caro, com as lojas e a data. Só entram ofertas da mesma colheita e formato, em euros, uma por loja, com link confirmado pela pesquisa; valores aberrantes (fora de 2,5× a mediana) são excluídos e mostrados à parte.
 
 ## Dois modos
 
@@ -32,6 +34,14 @@ Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no
    - *Redirect URLs*: acrescenta o mesmo URL (e `http://localhost:8000/` se fores testar localmente).
 5. Para seres o único utilizador: depois de entrares a primeira vez, em **Authentication → Sign In / Providers** desliga *Allow new users to sign up*.
 6. **Project Settings → API**: copia o *Project URL* e a *anon public key*.
+
+### 1b. Leitura de rótulos e preços (opcional)
+A Edge Function [`supabase/functions/rotulo`](supabase/functions/rotulo) chama a Claude API (visão + pesquisa web).
+1. Cria uma chave em [console.anthropic.com](https://console.anthropic.com) e confirma que a **pesquisa web está ativa** na organização (Settings → Privacy/Features).
+2. Supabase → **Edge Functions → Secrets**: cria `ANTHROPIC_API_KEY`. Opcional: `MODELO` (por omissão `claude-sonnet-5-5`), `ORIGENS` (origens permitidas no CORS).
+3. Publicar/atualizar a função: `supabase functions deploy rotulo`.
+
+A função exige uma sessão de utilizador (não basta a anon key) e as chaves nunca chegam ao browser. Custo indicativo: alguns cêntimos por pesquisa de preços.
 
 ### 2. `config.js`
 Preenche `url` e `anonKey`. A *anon key* é pública por desenho — a proteção está nas políticas RLS. **Nunca** coloques a `service_role` key neste ficheiro.
@@ -55,6 +65,7 @@ python3 -m http.server 8000
 ## Limitações conhecidas
 
 - Preço é o valor pago, não o valor de mercado.
-- Sem fotografias de rótulos.
+- A foto do rótulo é usada só para a leitura e não é guardada.
+- Os preços de mercado são uma fotografia do dia da pesquisa e dependem do que as lojas publicam; confirma nos links.
 - Sem modo offline: com a Supabase ligada, é preciso rede.
 - A última gravação ganha: editar o mesmo vinho em dois dispositivos ao mesmo tempo não é tratado.

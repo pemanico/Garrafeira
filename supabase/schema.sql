@@ -67,3 +67,11 @@ create policy "aberturas do próprio" on public.aberturas
     user_id = (select auth.uid())
     and exists (select 1 from public.vinhos v where v.id = vinho_id and v.user_id = (select auth.uid()))
   );
+
+-- Preços de mercado (pesquisa a partir do rótulo; preenchidos pela app)
+alter table public.vinhos
+  add column if not exists preco_min    numeric(10,2) check (preco_min >= 0),
+  add column if not exists preco_max    numeric(10,2) check (preco_max >= 0),
+  add column if not exists preco_medio  numeric(10,2) check (preco_medio >= 0),
+  add column if not exists precos_fontes jsonb not null default '[]'::jsonb,
+  add column if not exists precos_em    timestamptz;
