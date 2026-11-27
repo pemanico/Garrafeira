@@ -257,7 +257,7 @@ function vIA(d,novo){
 function vCmp(d){
   const m=d.pmot||{},ks=Object.keys(m);if(ks.length<2)return ks.length===1?'<p class="note" style="margin:2px 0 0">Motor: '+esc(MN[ks[0]]||ks[0])+'</p>':'';
   const c=v=>v==null||v===''?'—':eur2(v);
-  const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span title="'+esc(x.erro)+'">erro</span>':esc(x.n))+'</td></tr>';
+  const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span class="note" title="'+esc(x.erro)+'">sem resposta</span>':esc(x.n))+'</td></tr>';
   let dif='';const com=ks.filter(k=>m[k].medio!=null);
   if(com.length>=2){const ms=com.map(k=>+m[k].medio),lo=Math.min(...ms),hi=Math.max(...ms),avg=ms.reduce((x,y)=>x+y,0)/ms.length,pc=Math.round((hi-lo)/avg*100);
     const kHi=com[ms.indexOf(hi)],kLo=com[ms.indexOf(lo)];
@@ -301,7 +301,11 @@ async function pesquisarPrecos(){
     if(U.draft!==d)return;
     d.pmin=r.min??'';d.pmax=r.max??'';d.pmed=r.medio??'';d.pfontes=r.ofertas||[];d.pem=r.pesquisado_em;
     d.pmot={};for(const [m,x] of Object.entries(r.motores||{}))d.pmot[m]={min:x.min,medio:x.medio,max:x.max,n:x.n,ms:x.ms,erro:x.erro||''};
-    U.ia={msg:[(r.erros||[]).length?'Atenção — '+r.erros.join(' · '):'',r.n?'':(r.notas||'')].filter(Boolean).join(' ')};
+    const mot=Object.entries(r.motores||{}),falhou=mot.filter(([,x])=>x.erro).map(([m])=>MN[m]||m),ok=mot.filter(([,x])=>!x.erro).map(([m])=>MN[m]||m);
+    // Se pelo menos um motor respondeu, os que falharam ficam só como nota (sem erro).
+    const nota=!falhou.length?'':ok.length?(falhou.join(' e ')+' não '+(falhou.length>1?'responderam':'respondeu')+' desta vez; os preços vêm de '+ok.join(' e ')+'.'):'Nenhum motor respondeu. Tenta outra vez daqui a pouco. (Detalhe: '+(r.erros||[]).join(' · ')+')';
+    if(falhou.length&&ok.length)console.warn('Motores com erro:',r.erros);
+    U.ia={msg:[nota,r.n?'':(r.notas||'')].filter(Boolean).join(' ')};
     if(S.vinhos.some(v=>v.id===d.id))commit();
   }catch(e){U.ia={msg:'Falhou a pesquisa de preços: '+e.message}}
   render();
