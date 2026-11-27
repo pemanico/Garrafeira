@@ -1,28 +1,60 @@
 # A minha garrafeira
 
-Catálogo pessoal de vinhos — não é uma loja. Uma única página HTML, sem build nem dependências.
+Catálogo pessoal de vinhos — não é uma loja. Uma página HTML estática, com dados na Supabase e publicada no GitHub Pages.
 
 ## Funcionalidades
 
 - **Estante visual**: cada garrafa em stock é um círculo com a cor do tipo de vinho; clicar abre a ficha.
 - **Ficha do vinho**: produtor, vinho, tipo, colheita (ou NV), região, país, castas, garrafas, formato, localização, preço por garrafa, data e local de compra, janela de consumo (beber de / até), pontuação (1–5) e notas.
-- **Abrir uma garrafa**: retira 1 do stock e regista data e nota de prova no histórico do vinho.
-- **Janela de consumo**: classifica cada vinho em *Beber agora*, *Passou da janela*, *Guardar até…* ou *Sem janela*, e ordena a lista pelo que é mais urgente beber.
-- **Pesquisa e filtros** por tipo e por janela, incluindo vinhos já bebidos (stock 0).
-- **Exportar** CSV (separador `;`, para Excel) ou JSON; **importar** JSON.
+- **Abrir uma garrafa**: retira 1 do stock e regista data e nota de prova.
+- **Janela de consumo**: *Beber agora*, *Passou da janela*, *Guardar até…* ou *Sem janela*; a lista ordena pelo mais urgente.
+- **Pesquisa e filtros** por tipo e janela, incluindo vinhos já bebidos.
+- **Exportar** CSV (`;`, para Excel) ou JSON; **importar** JSON.
+- **Login por link no email** (Supabase Auth) e sincronização entre dispositivos.
 
-## Como usar
+## Dois modos
 
-Abre `index.html` num browser. Os dados ficam guardados no `localStorage` desse browser — faz cópias de segurança com *Exportar → Copiar JSON*.
+| `config.js` | Onde ficam os dados |
+|---|---|
+| vazio | só no browser (`localStorage`) |
+| `url` + `anonKey` preenchidos | na Supabase, por utilizador, protegidos por RLS |
 
-Quando publicada como artefacto no Claude, a página guarda o estado no próprio artefacto (capability `artifact`).
+Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no browser aparece o botão **Enviar para a Supabase** para os migrar (incluindo o histórico de garrafas abertas).
 
-## Dados de exemplo
+## Configuração (uma vez, ~10 minutos)
 
-Arranca com 5 vinhos marcados como *exemplo* (preços e janelas ilustrativos). O botão *Apagar exemplos* remove-os.
+### 1. Supabase
+1. Cria um projeto em [supabase.com](https://supabase.com) (o plano gratuito chega).
+2. **SQL Editor** → cola e corre [`supabase/schema.sql`](supabase/schema.sql). Cria as tabelas `vinhos` e `aberturas`, com RLS: cada utilizador só vê os seus dados.
+3. **Authentication → Sign In / Providers → Email**: confirma que está ativo.
+4. **Authentication → URL Configuration**:
+   - *Site URL*: `https://pemanico.github.io/garrafeira/`
+   - *Redirect URLs*: acrescenta o mesmo URL (e `http://localhost:8000/` se fores testar localmente).
+5. Para seres o único utilizador: depois de entrares a primeira vez, em **Authentication → Sign In / Providers** desliga *Allow new users to sign up*.
+6. **Project Settings → API**: copia o *Project URL* e a *anon public key*.
+
+### 2. `config.js`
+Preenche `url` e `anonKey`. A *anon key* é pública por desenho — a proteção está nas políticas RLS. **Nunca** coloques a `service_role` key neste ficheiro.
+
+### 3. GitHub Pages
+**Settings → Pages → Build and deployment → Source: GitHub Actions**. Cada push para `main` publica em `https://pemanico.github.io/garrafeira/`.
+
+## Testar localmente
+
+```bash
+python3 -m http.server 8000
+# abre http://localhost:8000/
+```
+(O login por email precisa de `http://localhost:8000/` nos Redirect URLs.)
+
+## Modelo de dados
+
+- `vinhos` — um registo por vinho/colheita, com `qtd` em stock. Restrições: `qtd >= 0`, `nota` 0–5, `beber_de <= beber_ate`, `tipo` numa lista fixa.
+- `aberturas` — uma linha por garrafa aberta (`vinho_id`, `data`, `notas`); apagar um vinho apaga o seu histórico.
 
 ## Limitações conhecidas
 
 - Preço é o valor pago, não o valor de mercado.
 - Sem fotografias de rótulos.
-- Uso individual: sem sincronização entre dispositivos fora do artefacto.
+- Sem modo offline: com a Supabase ligada, é preciso rede.
+- A última gravação ganha: editar o mesmo vinho em dois dispositivos ao mesmo tempo não é tratado.
