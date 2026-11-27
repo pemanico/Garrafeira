@@ -28,7 +28,7 @@ Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no
 2. **SQL Editor** → cola e corre [`supabase/schema.sql`](supabase/schema.sql). Cria as tabelas `vinhos` e `aberturas`, com RLS: cada utilizador só vê os seus dados.
 3. **Authentication → Sign In / Providers → Email**: confirma que está ativo.
 4. **Authentication → URL Configuration**:
-   - *Site URL*: o URL de produção da Vercel (ex.: `https://garrafeira.vercel.app/`)
+   - *Site URL*: `https://garrafeira-seven.vercel.app/` (URL de produção da Vercel)
    - *Redirect URLs*: acrescenta o mesmo URL (e `http://localhost:8000/` se fores testar localmente).
 5. Para seres o único utilizador: depois de entrares a primeira vez, em **Authentication → Sign In / Providers** desliga *Allow new users to sign up*.
 6. **Project Settings → API**: copia o *Project URL* e a *anon public key*.
@@ -37,7 +37,7 @@ Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no
 Preenche `url` e `anonKey`. A *anon key* é pública por desenho — a proteção está nas políticas RLS. **Nunca** coloques a `service_role` key neste ficheiro.
 
 ### 3. Vercel
-[vercel.com/new](https://vercel.com/new) → importa o repo do GitHub → *Framework Preset*: **Other**, sem build command nem output directory (é HTML estático). Cada push para `main` publica em produção; os outros branches geram previews.
+[vercel.com/new](https://vercel.com/new) → importa o repo do GitHub → *Framework Preset*: **Other**, sem build command nem output directory (é HTML estático). Cada push para `main` publica em produção em `https://garrafeira-seven.vercel.app/`; os outros branches geram previews.
 
 ## Testar localmente
 
