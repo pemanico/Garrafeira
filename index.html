@@ -252,9 +252,11 @@ function vCmp(d){
   const m=d.pmot||{},ks=Object.keys(m);if(ks.length<2)return ks.length===1?'<p class="note" style="margin:2px 0 0">Motor: '+esc(MN[ks[0]]||ks[0])+'</p>':'';
   const c=v=>v==null||v===''?'—':eur2(v);
   const row=(n,x,b)=>'<tr'+(b?' class="tot"':'')+'><th scope="row">'+n+'</th><td>'+c(x.min)+'</td><td>'+c(x.medio)+'</td><td>'+c(x.max)+'</td><td>'+(x.erro?'<span title="'+esc(x.erro)+'">erro</span>':esc(x.n))+'</td></tr>';
-  let dif='';const a=m.claude,g=m.gemini;
-  if(a&&g&&a.medio!=null&&g.medio!=null){const dd=g.medio-a.medio,pc=Math.round(dd/((a.medio+g.medio)/2)*100);dif='<p class="note">Diferença entre médias: '+eur2(Math.abs(dd))+' ('+Math.abs(pc)+'%) — '+(Math.abs(pc)<=10?'os dois motores concordam.':(dd>0?'o Gemini':'o Claude')+' encontrou preços mais altos; vê as lojas.')+'</p>'}
-  else if(a&&g)dif='<p class="note">Só um dos motores encontrou preços comparáveis.</p>';
+  let dif='';const com=ks.filter(k=>m[k].medio!=null);
+  if(com.length>=2){const ms=com.map(k=>+m[k].medio),lo=Math.min(...ms),hi=Math.max(...ms),avg=ms.reduce((x,y)=>x+y,0)/ms.length,pc=Math.round((hi-lo)/avg*100);
+    const kHi=com[ms.indexOf(hi)],kLo=com[ms.indexOf(lo)];
+    dif='<p class="note">Diferença entre médias: '+eur2(hi-lo)+' ('+pc+'%) — '+(pc<=10?'os motores concordam.':esc(MN[kHi])+' encontrou preços mais altos e '+esc(MN[kLo])+' mais baixos; vê as lojas.')+(com.length<ks.length?' '+(ks.length-com.length)+' motor(es) sem preços comparáveis.':'')+'</p>'}
+  else dif='<p class="note">Só '+(com.length?'um motor encontrou':'nenhum motor encontrou')+' preços comparáveis.</p>';
   return '<table class="cmp"><thead><tr><th></th><th>Mín.</th><th>Média</th><th>Máx.</th><th>Lojas</th></tr></thead><tbody>'+ks.map(k=>row(esc(MN[k]||k),m[k])).join('')+row('Combinado',{min:d.pmin,medio:d.pmed,max:d.pmax,n:(d.pfontes||[]).filter(o=>o.incluido).length},true)+'</tbody></table>'+dif;
 }
 async function chamar(body){
@@ -271,8 +273,8 @@ async function reduzir(file){
   return c.toDataURL('image/jpeg',.85).split(',')[1];
 }
 const FORMATOS=['37,5cl','50cl','75cl','150cl','300cl'];
-const MOTORES=[['ambos','Ambos (comparar)'],['claude','Claude'],['gemini','Gemini']],MN={claude:'Claude',gemini:'Gemini',ambos:'Ambos'};
-U.motor='ambos';try{U.motor=localStorage.getItem('garrafeira-motor')||'ambos'}catch(e){}
+const MOTORES=[['todos','Todos (comparar)'],['claude','Claude'],['gemini','Gemini'],['grok','Grok']],MN={claude:'Claude',gemini:'Gemini',grok:'Grok',ambos:'Vários'};
+U.motor='todos';try{U.motor=localStorage.getItem('garrafeira-motor')||'todos';if(U.motor==='ambos')U.motor='todos'}catch(e){}
 async function lerRotulo(file){
   const d=U.draft;if(!d)return;U.ia={busy:true,msg:'A ler o rótulo… (até um minuto)'};render();
   try{

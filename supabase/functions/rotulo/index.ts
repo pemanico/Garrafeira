@@ -1,22 +1,27 @@
 // Edge Function "rotulo": lê o rótulo a partir de uma foto e pesquisa preços em lojas portuguesas,
-// com dois motores possíveis — Claude (Anthropic, web search) e Gemini (Google, Google Search) — ou ambos.
+// com três motores possíveis — Claude (Anthropic), Gemini (Google) e Grok (xAI), todos com pesquisa web — ou todos.
 //
-// Secrets (Supabase → Edge Functions → Secrets), pelo menos um dos dois:
+// Secrets (Supabase → Edge Functions → Secrets), pelo menos um:
 //   ANTHROPIC_API_KEY   chave da Anthropic
 //   GEMINI_API_KEY      chave do Google AI Studio
+//   XAI_API_KEY         chave da xAI (console.x.ai)
 // Opcionais:
 //   MODELO_CLAUDE       (por omissão claude-sonnet-5-5)
 //   MODELO_GEMINI       (por omissão gemini-3.6-flash)
+//   MODELO_GROK         (por omissão grok-4.7)
 //   ORIGENS             origens permitidas no CORS, separadas por vírgula
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { extrairJSON, juntar, resumir, type Oferta } from "./precos.ts";
 
 const MODELO_CLAUDE = Deno.env.get("MODELO_CLAUDE") || Deno.env.get("MODELO") || "claude-sonnet-5-5";
 const MODELO_GEMINI = Deno.env.get("MODELO_GEMINI") || "gemini-3.6-flash";
+const MODELO_GROK = Deno.env.get("MODELO_GROK") || "grok-4.7";
 const ORIGENS = (Deno.env.get("ORIGENS") ||
   "https://garrafeira-seven.vercel.app,http://localhost:8000").split(",").map((s) => s.trim());
 const MAX_IMG = 6_000_000; // caracteres base64 (~4,5 MB)
-type Motor = "claude" | "gemini";
+type Motor = "claude" | "gemini" | "grok";
+const MOTORES: Motor[] = ["claude", "gemini", "grok"];
+const CHAVE: Record<Motor, string> = { claude: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY", grok: "XAI_API_KEY" };
 
 const cors = (req: Request) => {
   const o = req.headers.get("origin") || "";
@@ -43,8 +48,7 @@ async function utilizador(req: Request): Promise<string | null> {
   return u && u.id && u.role === "authenticated" ? u.id : null;
 }
 
-const disponiveis = (): Motor[] =>
-  (["claude", "gemini"] as Motor[]).filter((m) => Deno.env.get(m === "claude" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY"));
+const disponiveis = (): Motor[] => MOTORES.filter((m) => Deno.env.get(CHAVE[m]));
 
 /* ---------------- Claude ---------------- */
 async function claude(body: Record<string, unknown>) {
@@ -100,6 +104,46 @@ async function gemini(parts: unknown[], comPesquisa: boolean, pensar: string | n
   return { texto, chunks: chunks as { uri?: string; title?: string }[] };
 }
 
+/* ---------------- Grok (xAI, Responses API) ---------------- */
+// esforco: nível de raciocínio ("low" para ler rótulos; null = por omissão do modelo)
+async function grok(content: unknown[], comPesquisa: boolean, esforco: string | null = null) {
+  const key = Deno.env.get("XAI_API_KEY");
+  if (!key) throw new Error("Falta o secret XAI_API_KEY na Supabase.");
+  const pedir = (comEsforco: boolean) => fetch("https://api.x.ai/v1/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + key, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: MODELO_GROK,
+      input: [{ role: "user", content }],
+      // Sem citações inline: estragavam o JSON pedido. As fontes vêm à parte em 'citations'.
+      ...(comPesquisa ? { tools: [{ type: "web_search" }], include: ["no_inline_citations"] } : {}),
+      ...(comEsforco && esforco ? { reasoning: { effort: esforco } } : {}),
+    }),
+  });
+  let r = await pedir(true);
+  let j = await r.json().catch(() => ({}));
+  if (r.status === 400 && esforco && /reason|effort/i.test(JSON.stringify(j))) {
+    r = await pedir(false);
+    j = await r.json().catch(() => ({}));
+  }
+  if (!r.ok) throw new Error("Grok " + r.status + ": " + (j?.error?.message || j?.error || JSON.stringify(j)));
+  let texto = typeof j.output_text === "string" ? j.output_text : "";
+  const urls: string[] = [];
+  for (const it of j.output || []) {
+    if (it.type === "message") {
+      for (const c of it.content || []) {
+        if (c.type === "output_text") {
+          if (!j.output_text) texto += (texto ? "\n" : "") + (c.text || "");
+          for (const a of c.annotations || []) if (a.url) urls.push(a.url);
+        }
+      }
+    }
+    if (it.type === "web_search_call") for (const s of it.action?.sources || []) if (s.url) urls.push(s.url);
+  }
+  for (const c of j.citations || []) urls.push(typeof c === "string" ? c : c?.url || "");
+  return { texto, urls: urls.filter(Boolean) };
+}
+
 /* ---------------- Rótulo ---------------- */
 const CAMPOS = `{"produtor": "", "nome": "", "ano": null, "tipo": "tinto|branco|rose|espumante|porto|madeira|moscatel|outro",
 "regiao": "", "pais": "", "castas": "", "formato": "75cl", "confianca": "alta|media|baixa", "duvidas": ""}`;
@@ -111,6 +155,13 @@ const PEDIDO_ROTULO = "Isto é o rótulo de uma garrafa de vinho. Lê o que est�
   "em 'duvidas' explica em português o que não conseguiste ler ou inferiste.";
 
 async function identificar(motor: Motor, imagem: string, mediaType: string) {
+  if (motor === "grok") {
+    const g = await grok([
+      { type: "input_image", image_url: "data:" + mediaType + ";base64," + imagem, detail: "high" },
+      { type: "input_text", text: PEDIDO_ROTULO },
+    ], false, "low");
+    return { ...extrairJSON(g.texto), motor };
+  }
   if (motor === "gemini") {
     const g = await gemini([{ inline_data: { mime_type: mediaType, data: imagem } }, { text: PEDIDO_ROTULO }], false, "low");
     return { ...extrairJSON(g.texto), motor };
@@ -180,13 +231,22 @@ async function precosGemini(v: Record<string, unknown>, desc: string): Promise<B
   return { ofertas, vistos, notas: j.notas || "" };
 }
 
+async function precosGrok(v: Record<string, unknown>, desc: string): Promise<Bruto> {
+  const g = await grok([{ type: "input_text", text: pedidoPrecos(v, desc) }], true);
+  let j: any = {};
+  try { j = extrairJSON(g.texto); } catch { j = { notas: "Resposta sem lista de preços legível." }; }
+  // Verificado pelo próprio url, contra as fontes que a pesquisa citou.
+  const ofertas = (j.ofertas || []).map((o: Oferta) => ({ ...o, dominio: undefined, motor: "grok" }));
+  return { ofertas, vistos: g.urls, notas: j.notas || "" };
+}
+
 async function precos(v: Record<string, unknown>, motores: Motor[]) {
   const desc = [v.produtor, v.nome, v.ano || "NV", v.formato || "75cl"].filter(Boolean).join(" · ");
   const alvo = { ano: v.ano as any, formato: v.formato as any };
   const corre = async (m: Motor) => {
     const t0 = Date.now();
     try {
-      const b = m === "claude" ? await precosClaude(v, desc) : await precosGemini(v, desc);
+      const b = m === "claude" ? await precosClaude(v, desc) : m === "gemini" ? await precosGemini(v, desc) : await precosGrok(v, desc);
       return { m, b, res: { ...resumir(b.ofertas, b.vistos, alvo), notas: b.notas, ms: Date.now() - t0 } };
     } catch (e) {
       return { m, b: null, res: { min: null, max: null, medio: null, n: 0, ofertas: [], notas: "", ms: Date.now() - t0, erro: String((e as Error).message || e) } };
@@ -217,11 +277,12 @@ async function precos(v: Record<string, unknown>, motores: Motor[]) {
 /* ---------------- HTTP ---------------- */
 function escolher(pedido: unknown, ambosPermitido: boolean): Motor[] {
   const disp = disponiveis();
-  if (!disp.length) throw new Error("Nenhuma chave configurada: cria ANTHROPIC_API_KEY e/ou GEMINI_API_KEY nos secrets da Supabase.");
-  if (pedido === "ambos") return ambosPermitido ? disp : [disp[0]];
-  if (pedido === "claude" || pedido === "gemini") {
-    if (!disp.includes(pedido)) throw new Error("Falta o secret " + (pedido === "claude" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY") + " na Supabase.");
-    return [pedido];
+  if (!disp.length) throw new Error("Nenhuma chave configurada: cria ANTHROPIC_API_KEY, GEMINI_API_KEY e/ou XAI_API_KEY nos secrets da Supabase.");
+  if (pedido === "ambos" || pedido === "todos") return ambosPermitido ? disp : [disp[0]];
+  if (MOTORES.includes(pedido as Motor)) {
+    const m = pedido as Motor;
+    if (!disp.includes(m)) throw new Error("Falta o secret " + CHAVE[m] + " na Supabase.");
+    return [m];
   }
   return [disp[0]];
 }
@@ -232,7 +293,7 @@ Deno.serve(async (req) => {
   try {
     if (!(await utilizador(req))) return json(req, { erro: "Sessão inválida. Entra na app outra vez." }, 401);
     const b = await req.json();
-    if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI });
+    if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI, grok: MODELO_GROK });
     if (b.acao === "identificar") {
       const img = String(b.imagem || "");
       const mt = String(b.tipo || "image/jpeg");
