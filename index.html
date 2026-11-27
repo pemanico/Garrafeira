@@ -85,6 +85,8 @@ button.danger{background:transparent;color:var(--warn);border-color:var(--warn)}
 .tag{font-size:11.5px;border:1px solid var(--rule);border-radius:99px;padding:0 6px;color:var(--mute)}
 @media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.btl{width:18px;height:18px}.btl::after{inset:6px}}
 @media(prefers-reduced-motion:no-preference){.wine{transition:border-color .2s}}
+.login h1{font-size:30px;margin:40px 0 0}
+.login+.wrap .authbox{margin-top:0}
 </style>
 </head>
 <body>
@@ -135,7 +137,7 @@ async function migrar(){
   try{localStorage.setItem('garrafeira-migrado',String(Date.now()))}catch(e){}
   LOCAL.length=0;await cloudLoad();saveMsg=n+' vinhos enviados para a Supabase';
 }
-const box=h=>'<div class="wrap" style="padding:28px 0 60px"><div class="authbox">'+h+(authMsg?'<p class="note" role="status">'+esc(authMsg)+'</p>':'')+'</div></div>';
+const box=h=>'<div class="wrap" style="padding-top:20px;padding-bottom:60px"><div class="authbox">'+h+(authMsg?'<p class="note" role="status">'+esc(authMsg)+'</p>':'')+'</div></div>';
 const campo=(id,l,t,ac,extra)=>'<label>'+l+'<input type="'+t+'" id="'+id+'" required autocomplete="'+ac+'"'+(extra||'')+'></label>';
 function vLogin(){
   if(authModo==='recuperar')return box('<h2>Definir palavra-passe</h2><p class="note">Envio-te um link por email para definires uma palavra-passe nova. Serve também para a primeira vez.</p><form id="recuperar" class="authf">'+campo('email','Email','email','email',' value="'+esc(authEmail)+'"')+'<div class="acts"><button type="submit">Enviar link</button><button type="button" class="ghost" data-act="modoentrar">Voltar</button></div></form>');
@@ -319,7 +321,10 @@ async function pesquisarPrecos(){
 }
 function render(){
   const fid=document.activeElement&&document.activeElement.id;
-  root.innerHTML=vTop()+vList()+vSheet();
+  // Sem sessão, a página mostra só o login (nada da garrafeira: estante, números, ferramentas).
+  if(CLOUD&&!sess){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vLogin();}
+  else if(CLOUD&&!cloudReady){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vList();}
+  else root.innerHTML=vTop()+vList()+vSheet();
   const o=document.getElementById('ord');if(o)o.value=U.ord;
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(fid==='q')el.setSelectionRange(el.value.length,el.value.length)}}
 }
