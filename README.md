@@ -41,7 +41,7 @@ A Edge Function [`supabase/functions/rotulo`](supabase/functions/rotulo) usa a C
 1. **Claude**: chave em [console.anthropic.com](https://console.anthropic.com), com a **pesquisa web ativa** na organização.
 2. **Gemini**: chave em [aistudio.google.com](https://aistudio.google.com/apikey). A pesquisa Google (*grounding*) é paga à parte por pesquisa.
 3. **Grok**: chave em [console.x.ai](https://console.x.ai). A pesquisa web é paga à parte por chamada.
-3b. **Google (lojas)**: chave em [serper.dev](https://serper.dev) (2500 pesquisas grátis no registo). Não lê rótulos; só preços.
+3b. **Google (lojas)**: chave em [serpapi.com](https://serpapi.com/manage-api-key) (`SERPAPI_API_KEY`, tem prioridade) ou em [serper.dev](https://serper.dev) (`SERPER_API_KEY`). Não lê rótulos; só preços.
 4. Supabase → **Edge Functions → Secrets**: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY` e/ou `SERPER_API_KEY`. Opcionais: `MODELO_CLAUDE` (por omissão `claude-sonnet-5-5`), `MODELO_GEMINI` (por omissão `gemini-3.6-flash`), `MODELO_GROK` (por omissão `grok-4.7`), `ORIGENS` (CORS).
 5. Publicar/atualizar a função: `supabase functions deploy rotulo`.
 

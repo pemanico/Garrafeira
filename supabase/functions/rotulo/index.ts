@@ -6,6 +6,7 @@
 //   GEMINI_API_KEY      chave do Google AI Studio
 //   XAI_API_KEY         chave da xAI (console.x.ai)
 //   SERPER_API_KEY      chave do serper.dev (resultados do Google) — motor "google": visita as 10 primeiras lojas
+//   SERPAPI_API_KEY     alternativa ao Serper: chave do serpapi.com (se existir, tem prioridade)
 // Opcionais:
 //   MODELO_CLAUDE       (por omissão claude-sonnet-5-5)
 //   MODELO_GEMINI       (por omissão gemini-3.6-flash)
@@ -53,7 +54,7 @@ async function utilizador(req: Request): Promise<string | null> {
 
 // Chaves coladas no painel trazem muitas vezes espaços, mudanças de linha ou aspas a mais.
 const segredo = (n: string) => (Deno.env.get(n) || "").trim().replace(/^["'](.*)["']$/, "$1").trim();
-const disponiveis = (): Motor[] => MOTORES.filter((m) => segredo(CHAVE[m]));
+const disponiveis = (): Motor[] => MOTORES.filter((m) => segredo(CHAVE[m]) || (m === "google" && segredo("SERPAPI_API_KEY")));
 
 /* ---------------- Claude ---------------- */
 async function claude(body: Record<string, unknown>) {
@@ -262,10 +263,18 @@ async function buscarPagina(url: string, ms = 9000): Promise<{ html: string; sta
   }
 }
 
-async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
+// Resultados orgânicos do Google em Portugal: SerpApi (se houver chave) ou Serper.
+async function pesquisaGoogle(q: string): Promise<{ link: string; title: string }[]> {
+  const kSerpApi = segredo("SERPAPI_API_KEY");
+  if (kSerpApi) {
+    const u = "https://serpapi.com/search.json?" + new URLSearchParams({ engine: "google", q, gl: "pt", hl: "pt", google_domain: "google.pt", num: "20", api_key: kSerpApi });
+    const r = await fetch(u);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error("Google/SerpApi " + r.status + ": " + (j?.error || JSON.stringify(j)));
+    return (j.organic_results || []).map((o: any) => ({ link: o.link, title: o.title || "" }));
+  }
   const key = segredo("SERPER_API_KEY");
-  if (!key) throw new Error("Falta o secret SERPER_API_KEY na Supabase.");
-  const q = [v.produtor, v.nome, v.ano || "", "preço"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  if (!key) throw new Error("Falta o secret SERPER_API_KEY (ou SERPAPI_API_KEY) na Supabase.");
   const r = await fetch("https://google.serper.dev/search", {
     method: "POST",
     headers: { "X-API-KEY": key, "content-type": "application/json" },
@@ -273,10 +282,16 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("Google/Serper " + r.status + ": " + (j?.message || JSON.stringify(j)));
+  return (j.organic || []).map((o: any) => ({ link: o.link, title: o.title || "" }));
+}
+
+async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
+  const q = [v.produtor, v.nome, v.ano || "", "preço"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  const resultados = await pesquisaGoogle(q);
   // As 10 primeiras lojas (sem repetir domínio; sem sites que não vendem).
   const vistos = new Set<string>();
   const lojas: { url: string; titulo: string; host: string }[] = [];
-  for (const o of j.organic || []) {
+  for (const o of resultados) {
     if (!o.link || !eLoja(o.link)) continue;
     const host = new URL(o.link).hostname.replace(/^www\./, "");
     if (vistos.has(host)) continue;
@@ -360,7 +375,7 @@ function escolher(pedido: unknown, ambosPermitido: boolean): Motor[] {
   if (pedido === "ambos" || pedido === "todos") return ambosPermitido ? disp : [disp[0]];
   if (MOTORES.includes(pedido as Motor)) {
     const m = pedido as Motor;
-    if (!disp.includes(m)) throw new Error("Falta o secret " + CHAVE[m] + " na Supabase.");
+    if (!disp.includes(m)) throw new Error("Falta o secret " + (m === "google" ? "SERPER_API_KEY ou SERPAPI_API_KEY" : CHAVE[m]) + " na Supabase.");
     return [m];
   }
   return [disp[0]];
