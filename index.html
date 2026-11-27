@@ -235,7 +235,7 @@ function vIA(d,novo){
   if(!CLOUD||!sess)return '';
   const busy=U.ia&&U.ia.busy;
   let h='<div class="lbl'+(busy?' busy':'')+'"><input type="file" id="foto" accept="image/*" capture="environment" hidden><button type="button" data-act="foto">📷 Ler rótulo</button><button type="button" class="ghost" data-act="precos">Pesquisar preços</button><label class="motor">Motor<select id="motor">'+MOTORES.map(([k,n])=>'<option value="'+k+'"'+(U.motor===k?' selected':'')+'>'+n+'</option>').join('')+'</select></label></div>';
-  if(U.ia&&U.ia.msg)h+='<p class="note" role="status" style="margin-top:-6px">'+esc(U.ia.msg)+'</p>';
+  if(U.ia&&U.ia.msg)h+='<p class="note" role="status" style="margin-top:-6px">'+esc(U.ia.msg)+'</p>'+(U.ia.acao&&!busy?'<div class="acts" style="margin:-4px 0 14px"><button type="button" data-act="precos">Confirmar e pesquisar preços</button></div>':'');
   if(d.pem){
     const tem=d.pmed!==''&&d.pmed!=null,pago=+d.preco||0;
     let cmp='';if(tem&&pago){const dif=Math.round((pago/d.pmed-1)*100);cmp='<p class="note">Pagaste '+eur2(pago)+' — '+(dif===0?'igual à média':Math.abs(dif)+'% '+(dif<0?'abaixo':'acima')+' da média')+'.</p>'}
@@ -274,7 +274,7 @@ const FORMATOS=['37,5cl','50cl','75cl','150cl','300cl'];
 const MOTORES=[['ambos','Ambos (comparar)'],['claude','Claude'],['gemini','Gemini']],MN={claude:'Claude',gemini:'Gemini',ambos:'Ambos'};
 U.motor='ambos';try{U.motor=localStorage.getItem('garrafeira-motor')||'ambos'}catch(e){}
 async function lerRotulo(file){
-  const d=U.draft;if(!d)return;U.ia={busy:true,msg:'A ler o rótulo…'};render();
+  const d=U.draft;if(!d)return;U.ia={busy:true,msg:'A ler o rótulo… (até um minuto)'};render();
   try{
     const r=await chamar({acao:'identificar',imagem:await reduzir(file),tipo:'image/jpeg',motor:U.motor});
     if(U.draft!==d)return;
@@ -282,12 +282,12 @@ async function lerRotulo(file){
     if(r.ano&&+r.ano>1800)d.ano=parseInt(r.ano);
     if(TIPOS.some(t=>t[0]===r.tipo))d.tipo=r.tipo;
     const fm=String(r.formato||'').replace(/\s/g,'').replace(/^1,5l$/i,'150cl').replace(/^3l$/i,'300cl').replace(/^0,375l$/i,'37,5cl').toLowerCase();if(FORMATOS.includes(fm))d.formato=fm;
-    U.ia={msg:'Lido do rótulo'+(r.motor?' por '+MN[r.motor]:'')+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita antes de pesquisar preços.'};
+    U.ia={msg:'Lido do rótulo'+(r.motor?' por '+MN[r.motor]:'')+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita ('+(d.ano||'sem colheita = NV')+') e o formato antes de pesquisar.',acao:true};
   }catch(e){U.ia={msg:'Não consegui ler o rótulo: '+e.message}}
   render();
 }
 async function pesquisarPrecos(){
-  const d=U.draft;if(!d)return;if(!(d.produtor||'').trim()&&!(d.nome||'').trim()){U.ia={msg:'Preenche o produtor ou o nome do vinho (ou lê o rótulo) antes de pesquisar.'};return render()}U.ia={busy:true,msg:'A pesquisar preços em lojas portuguesas… (até um minuto)'};render();
+  const d=U.draft;if(!d)return;if(!(d.produtor||'').trim()&&!(d.nome||'').trim()){U.ia={msg:'Preenche o produtor ou o nome do vinho (ou lê o rótulo) antes de pesquisar.'};return render()}U.ia={busy:true,msg:'A pesquisar preços em lojas portuguesas… pode demorar 1 a 2 minutos; não feches a ficha.'};render();
   try{
     const r=await chamar({acao:'precos',motor:U.motor,vinho:{produtor:d.produtor,nome:d.nome,ano:d.ano||null,formato:d.formato,regiao:d.regiao,tipo:d.tipo}});
     if(U.draft!==d)return;

@@ -70,10 +70,11 @@ async function claude(body: Record<string, unknown>) {
 const textoClaude = (c: any[]) => c.filter((b) => b.type === "text").map((b) => b.text).join("\n");
 
 /* ---------------- Gemini ---------------- */
-async function gemini(parts: unknown[], comPesquisa: boolean) {
+// pensar: nível de raciocínio do Gemini 3 ("low" para tarefas simples como ler um rótulo; null = por omissão)
+async function gemini(parts: unknown[], comPesquisa: boolean, pensar: string | null = null) {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("Falta o secret GEMINI_API_KEY na Supabase.");
-  const r = await fetch(
+  const pedir = (comPensar: boolean) => fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + MODELO_GEMINI + ":generateContent",
     {
       method: "POST",
@@ -81,10 +82,17 @@ async function gemini(parts: unknown[], comPesquisa: boolean) {
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
         ...(comPesquisa ? { tools: [{ google_search: {} }] } : {}),
+        ...(comPensar && pensar ? { generationConfig: { thinkingConfig: { thinkingLevel: pensar } } } : {}),
       }),
     },
   );
-  const j = await r.json();
+  let r = await pedir(true);
+  let j = await r.json();
+  // Se este modelo não aceitar o nível de raciocínio, repete sem ele.
+  if (r.status === 400 && pensar && /think/i.test(j?.error?.message || "")) {
+    r = await pedir(false);
+    j = await r.json();
+  }
   if (!r.ok) throw new Error("Gemini " + r.status + ": " + (j?.error?.message || JSON.stringify(j)));
   const cand = (j.candidates || [])[0] || {};
   const texto = (cand.content?.parts || []).map((p: any) => p.text || "").join("\n");
@@ -104,7 +112,7 @@ const PEDIDO_ROTULO = "Isto é o rótulo de uma garrafa de vinho. Lê o que est�
 
 async function identificar(motor: Motor, imagem: string, mediaType: string) {
   if (motor === "gemini") {
-    const g = await gemini([{ inline_data: { mime_type: mediaType, data: imagem } }, { text: PEDIDO_ROTULO }], false);
+    const g = await gemini([{ inline_data: { mime_type: mediaType, data: imagem } }, { text: PEDIDO_ROTULO }], false, "low");
     return { ...extrairJSON(g.texto), motor };
   }
   const c = await claude({
@@ -231,12 +239,18 @@ Deno.serve(async (req) => {
       if (!img || img.length > MAX_IMG) return json(req, { erro: "Imagem em falta ou demasiado grande." }, 400);
       if (!/^image\/(jpeg|png|webp|gif)$/.test(mt)) return json(req, { erro: "Formato de imagem não suportado." }, 400);
       const [m] = escolher(b.motor, false);
-      return json(req, await identificar(m, img, mt));
+      const t0 = Date.now();
+      const out = await identificar(m, img, mt);
+      console.log(JSON.stringify({ acao: "identificar", motor: m, ms: Date.now() - t0, confianca: out.confianca, ano: out.ano ?? null }));
+      return json(req, out);
     }
     if (b.acao === "precos") {
       const v = b.vinho || {};
       if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
-      return json(req, await precos(v, escolher(b.motor, true)));
+      const t0 = Date.now();
+      const out = await precos(v, escolher(b.motor, true));
+      console.log(JSON.stringify({ acao: "precos", ms: Date.now() - t0, n: out.n, motores: Object.fromEntries(Object.entries(out.motores).map(([k, x]: [string, any]) => [k, { n: x.n, ms: x.ms, ofertas: x.ofertas.length, erro: x.erro || undefined, excl: x.ofertas.filter((o: any) => !o.incluido).map((o: any) => o.motivo) }])) }));
+      return json(req, out);
     }
     return json(req, { erro: "Ação desconhecida." }, 400);
   } catch (e) {
