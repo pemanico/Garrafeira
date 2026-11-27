@@ -116,6 +116,12 @@ const CLOUD=!!(CFG.url&&CFG.anonKey&&window.supabase&&window.supabase.createClie
 let sb=null,sess=null,cloudReady=false,authMsg='',authModo='entrar',authEmail='';
 let migrado=false;try{migrado=!!localStorage.getItem('garrafeira-migrado')}catch(e){}
 const LOCAL=CLOUD&&!migrado?S.vinhos.filter(v=>!v.ex):[];
+/* Links de email expirados deixam "#error=…" no endereço. Se ficar lá, a Supabase volta a lê-lo em cada refresh
+   e apaga a sessão guardada. Tira-se do endereço ANTES de criar o cliente e mostra-se uma mensagem. */
+const limparURL=()=>{try{history.replaceState(null,'',location.pathname)}catch(e){}};
+(function(){const h=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams(location.search);
+  const e=h.get('error_description')||q.get('error_description')||h.get('error')||q.get('error');
+  if(e){authMsg=/expired|invalid|not found/i.test(e)?'O link do email expirou ou já foi usado. Entra com a palavra-passe, ou pede um link novo em "Esqueci-me".':'Erro no link de acesso: '+e.replace(/\+/g,' ');limparURL()}})();
 if(CLOUD){S={v:1,ts:0,vinhos:[]};sb=window.supabase.createClient(CFG.url,CFG.anonKey)}
 const nul=v=>v===''||v==null?null:v;
 const toRow=v=>({id:v.id,nome:v.nome,produtor:v.produtor,tipo:v.tipo,regiao:v.regiao,pais:v.pais,castas:v.castas,ano:nul(v.ano),formato:v.formato,qtd:+v.qtd||0,localizacao:v.local,preco:nul(v.preco),compra:nul(v.compra),loja:v.loja,beber_de:nul(v.de),beber_ate:nul(v.ate),nota:+v.nota||0,notas:v.notas,preco_min:nul(v.pmin),preco_max:nul(v.pmax),preco_medio:nul(v.pmed),precos_fontes:v.pfontes||[],precos_em:nul(v.pem),precos_motores:v.pmot||{}});
@@ -356,7 +362,8 @@ root.addEventListener('submit',async e=>{const id=e.target.id;if(!['login','recu
   if(id==='login'){authEmail=val('email').trim();const pw=val('pw');authMsg='A entrar…';render();const {error}=await sb.auth.signInWithPassword({email:authEmail,password:pw});authMsg=error?errPT(error.message)+' Se ainda não definiste palavra-passe, usa "Esqueci-me".':'';render();return}
   if(id==='recuperar'){authEmail=val('email').trim();authMsg='A enviar…';render();const {error}=await sb.auth.resetPasswordForEmail(authEmail,{redirectTo:location.origin+location.pathname});authMsg=error?'Erro: '+errPT(error.message):'Se '+authEmail+' tiver conta, recebes um link. Abre-o neste dispositivo e neste browser.';render();return}
   if(id==='novapw'){const a=val('pw1'),b=val('pw2');if(a.length<8){authMsg='Mínimo 8 caracteres.';return render()}if(a!==b){authMsg='As duas palavras-passe não coincidem.';return render()}authMsg='A guardar…';render();const {error}=await sb.auth.updateUser({password:a});if(error){authMsg='Erro: '+errPT(error.message)}else{authMsg='';U.pw=false;saveMsg='Palavra-passe guardada'}render()}});
-if(CLOUD){saveMsg='Supabase';sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){U.pw=true;authMsg=''}const was=sess&&sess.user.id;sess=s;if(!s){cloudReady=false;S.vinhos=[];U.pw=false;render();return}if(s)authMsg=U.pw?authMsg:'';if(was!==s.user.id){cloudReady=false;render();setTimeout(cloudLoad,0)}else render()});}
+if(CLOUD){saveMsg='Supabase';sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){U.pw=true;authMsg=''}
+  if(s&&/access_token|refresh_token|type=|error/.test(location.hash+location.search))setTimeout(limparURL,0);const was=sess&&sess.user.id;sess=s;if(!s){cloudReady=false;S.vinhos=[];U.pw=false;render();return}if(s)authMsg=U.pw?authMsg:'';if(was!==s.user.id){cloudReady=false;render();setTimeout(cloudLoad,0)}else render()});}
 render();
 if(!CLOUD&&window.claude&&claude.use)claude.use('artifact').then(a=>{if(a){art=a;saveMsg='Guardado automaticamente';render()}}).catch(()=>{});
 }
