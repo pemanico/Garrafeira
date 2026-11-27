@@ -9,7 +9,26 @@ export type LeituraPagina = {
   nome: string | null;     // nome do produto (JSON-LD/og:title/<title>)
   fonte: string | null;    // "json-ld" | "meta" | "microdata"
   disponivel: boolean | null;
+  produto: boolean;        // a página é de um produto (e não blog, listagem ou marca)
 };
+
+// Sinais de falta de stock no HTML, para lojas que não o dizem nos dados estruturados.
+// Só padrões do bloco do produto: "stock unavailable" (Magento), "stock out-of-stock" (WooCommerce),
+// a 1.ª itemprop="availability" (microdata) e a meta product:availability.
+// (Não se usa o texto "esgotado" solto: aparece nos produtos relacionados.)
+export function esgotadoNoHTML(html: string): boolean | null {
+  if (/class=["'][^"']*\bstock\b[^"']*\b(unavailable|out-of-stock|outofstock|sold-out)\b/i.test(html)) return true;
+  const av = html.match(/<(?:link|meta)[^>]*itemprop=["']availability["'][^>]*>/i);
+  if (av) {
+    const v = (av[0].match(/(?:href|content)=["']([^"']+)["']/i) || [])[1] || "";
+    if (/outofstock|soldout|discontinued/i.test(v)) return true;
+    if (/instock|limitedavailability|onlineonly|preorder/i.test(v)) return false;
+  }
+  const pa = meta(html, "product:availability") || meta(html, "og:availability");
+  if (pa) return /out.?of.?stock|\boos\b|sold.?out|indispon|esgotad/i.test(pa) ? true : /in.?stock|instock|dispon/i.test(pa) ? false : null;
+  if (/class=["'][^"']*\bstock\b[^"']*\b(available|in-stock|instock)\b/i.test(html)) return false;
+  return null;
+}
 
 const decodeEnt = (s: string) =>
   s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
@@ -58,16 +77,16 @@ function ofertas(p: any): { preco: number | null; moeda: string | null; disponiv
   return r;
 }
 
-const meta = (html: string, nome: string): string | null => {
+function meta(html: string, nome: string): string | null {
   const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${nome}["'][^>]*>`, "i");
   const m = html.match(re);
   if (!m) return null;
   const c = m[0].match(/content=["']([^"']*)["']/i);
   return c ? decodeEnt(c[1]).trim() : null;
-};
+}
 
 export function lerPagina(html: string): LeituraPagina {
-  const vazio: LeituraPagina = { preco: null, moeda: null, nome: null, fonte: null, disponivel: null };
+  const vazio: LeituraPagina = { preco: null, moeda: null, nome: null, fonte: null, disponivel: null, produto: false };
   if (!html) return vazio;
   const titulo = (() => {
     const og = meta(html, "og:title");
@@ -89,25 +108,33 @@ export function lerPagina(html: string): LeituraPagina {
       // Várias ofertas: prefere EUR e disponível, depois a mais barata.
       of.sort((a, b) => Number(b.moeda === "EUR") - Number(a.moeda === "EUR") || Number(b.disponivel !== false) - Number(a.disponivel !== false) || (a.preco! - b.preco!));
       const o = of[0];
-      return { preco: o.preco, moeda: o.moeda || "EUR", nome: p.name ? decodeEnt(String(p.name)) : titulo, fonte: "json-ld", disponivel: o.disponivel };
+      return { preco: o.preco, moeda: o.moeda || "EUR", nome: p.name ? decodeEnt(String(p.name)) : titulo, fonte: "json-ld", disponivel: o.disponivel !== null ? o.disponivel : (esgotadoNoHTML(html) === true ? false : null), produto: true };
     }
   }
+
+  const ogProduto = /^product/i.test(meta(html, "og:type") || "");
+  const esgotado = esgotadoNoHTML(html);
+  const disp = esgotado === null ? null : !esgotado;
 
   // 2) Meta tags (Open Graph / Facebook product)
   const pm = numero(meta(html, "product:price:amount") || meta(html, "og:price:amount") || "");
   if (pm != null) {
     const moeda = meta(html, "product:price:currency") || meta(html, "og:price:currency") || "EUR";
-    return { preco: pm, moeda: moeda.toUpperCase(), nome: titulo, fonte: "meta", disponivel: null };
+    return { preco: pm, moeda: moeda.toUpperCase(), nome: titulo, fonte: "meta", disponivel: disp, produto: true };
   }
 
-  // 3) Microdata itemprop="price"
-  const mi = html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']|content=["']([^"']+)["'][^>]*itemprop=["']price["']/i);
-  const pmi = mi ? numero(mi[1] || mi[2]) : null;
-  if (pmi != null) {
-    const mc = html.match(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Za-z]{3})["']|content=["']([A-Za-z]{3})["'][^>]*itemprop=["']priceCurrency["']/i);
-    return { preco: pmi, moeda: ((mc && (mc[1] || mc[2])) || "EUR").toUpperCase(), nome: titulo, fonte: "microdata", disponivel: null };
+  // 3) Microdata itemprop="price" — só numa página de produto (numa listagem há um preço por artigo).
+  const nPrecos = (html.match(/itemprop=["']price["']/gi) || []).length;
+  const itemProduto = /itemtype=["'][^"']*schema\.org\/Product["']/i.test(html);
+  if (nPrecos === 1 || (nPrecos > 0 && ogProduto)) {
+    const mi = html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']|content=["']([^"']+)["'][^>]*itemprop=["']price["']/i);
+    const pmi = mi ? numero(mi[1] || mi[2]) : null;
+    if (pmi != null) {
+      const mc = html.match(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Za-z]{3})["']|content=["']([A-Za-z]{3})["'][^>]*itemprop=["']priceCurrency["']/i);
+      return { preco: pmi, moeda: ((mc && (mc[1] || mc[2])) || "EUR").toUpperCase(), nome: titulo, fonte: "microdata", disponivel: disp, produto: true };
+    }
   }
-  return { ...vazio, nome: titulo };
+  return { ...vazio, nome: titulo, produto: ogProduto || (itemProduto && nPrecos <= 1), disponivel: disp };
 }
 
 /* ---------- O produto da página é o nosso vinho? ---------- */

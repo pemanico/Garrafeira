@@ -246,7 +246,7 @@ async function precosGrok(v: Record<string, unknown>, desc: string): Promise<Bru
   return { ofertas, vistos: g.urls, notas: j.notas || "" };
 }
 
-/* ---------------- Google + lojas (Serper + leitura das páginas) ---------------- */
+/* ---------------- Google + lojas (SerpApi/Serper + leitura das páginas) ---------------- */
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 async function buscarPagina(url: string, ms = 9000): Promise<{ html: string; status: number }> {
   const ctl = new AbortController();
@@ -288,7 +288,8 @@ async function pesquisaGoogle(q: string): Promise<{ link: string; title: string 
 async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
   const q = [v.produtor, v.nome, v.ano || "", "preço"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   const resultados = await pesquisaGoogle(q);
-  // As 10 primeiras lojas (sem repetir domínio; sem sites que não vendem).
+  // Até 15 candidatos (sem repetir domínio; sem sites que não vendem). Visitam-se todos e
+  // ficam as 10 primeiras páginas de produto — blogs, listagens e páginas de marca não contam.
   const vistos = new Set<string>();
   const lojas: { url: string; titulo: string; host: string }[] = [];
   for (const o of resultados) {
@@ -297,7 +298,7 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
     if (vistos.has(host)) continue;
     vistos.add(host);
     lojas.push({ url: o.link, titulo: o.title || "", host });
-    if (lojas.length >= 10) break;
+    if (lojas.length >= 15) break;
   }
   const anoAlvo = v.ano ? parseInt(String(v.ano)) : null;
   const clAlvo = formatoNoTexto(String(v.formato || "75cl")) ?? 75;
@@ -309,6 +310,7 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
       return { ...base, preco: null, incluido: false, motivo };
     }
     const lp = lerPagina(pg.html);
+    if (!lp.produto && lp.preco == null) return { ...base, preco: null, incluido: false, motivo: "não é página de produto (blog, listagem ou marca)", naoProduto: true } as Oferta;
     const nome = lp.nome || l.titulo;
     const anosPag = anosNoTexto(nome);
     const fPag = formatoNoTexto(nome);
@@ -326,8 +328,19 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
     if (fora) return { ...o, incluido: false, motivo: fora };
     return o;
   }));
-  const notas = lojas.length ? "" : "A pesquisa Google não devolveu lojas para este vinho.";
-  return { ofertas, vistos: lojas.map((l) => l.url), notas };
+  // Mantém as 10 primeiras páginas de produto (pela ordem do Google) e as não-produto que vieram antes delas.
+  let nProd = 0;
+  const finais: Oferta[] = [];
+  for (const o of ofertas) {
+    const np = (o as any).naoProduto;
+    delete (o as any).naoProduto;
+    if (np) { if (nProd < 10) finais.push(o); continue; }
+    if (nProd >= 10) continue;
+    nProd++;
+    finais.push(o);
+  }
+  const notas = lojas.length ? (nProd ? "" : "Nenhum dos resultados do Google é uma página de produto de uma loja.") : "A pesquisa Google não devolveu lojas para este vinho.";
+  return { ofertas: finais, vistos: lojas.map((l) => l.url), notas };
 }
 
 async function precos(v: Record<string, unknown>, motores: Motor[]) {
@@ -404,7 +417,7 @@ Deno.serve(async (req) => {
       if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
       const t0 = Date.now();
       const out = await precos(v, escolher(b.motor, true));
-      console.log(JSON.stringify({ acao: "precos", ms: Date.now() - t0, n: out.n, motores: Object.fromEntries(Object.entries(out.motores).map(([k, x]: [string, any]) => [k, { n: x.n, ms: x.ms, ofertas: x.ofertas.length, erro: x.erro || undefined, excl: x.ofertas.filter((o: any) => !o.incluido).map((o: any) => o.motivo) }])) }));
+      console.log(JSON.stringify({ acao: "precos", ms: Date.now() - t0, n: out.n, motores: Object.fromEntries(Object.entries(out.motores).map(([k, x]: [string, any]) => [k, { n: x.n, ms: x.ms, ofertas: x.ofertas.length, erro: x.erro || undefined, excl: x.ofertas.filter((o: any) => !o.incluido).map((o: any) => o.loja + ": " + o.motivo) }])) }));
       return json(req, out);
     }
     return json(req, { erro: "Ação desconhecida." }, 400);

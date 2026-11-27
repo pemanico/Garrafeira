@@ -173,18 +173,24 @@ function janela(v){
   return ['now','Beber agora'+(ate?' · até '+ate:''),'p-now'];
 }
 const ativos=()=>S.vinhos.filter(v=>+v.qtd>0);
+const valorUnit=v=>(v.pmed!==''&&v.pmed!=null)?+v.pmed:(+v.preco||0);
+function valorMercado(l){let total=0,comMercado=0,semMercado=0,semNada=0;
+  for(const v of l){const q=+v.qtd||0;if(v.pmed!==''&&v.pmed!=null){total+=q*v.pmed;comMercado++}else{semMercado++;if(+v.preco)total+=q*v.preco;else semNada++}}
+  return{total,comMercado,semMercado,semNada}}
 function filtrados(){
   const q=U.q.trim().toLowerCase();
   let l=S.vinhos.filter(v=>(U.jan==='zero'?+v.qtd===0:+v.qtd>0)&&(!U.tipo||v.tipo===U.tipo)&&(!U.jan||U.jan==='zero'||janela(v)[0]===U.jan)&&(!q||[v.nome,v.produtor,v.regiao,v.castas,v.ano,v.local,v.notas].join(' ').toLowerCase().includes(q)));
   const rank={past:0,now:1,'':2,keep:3};
-  const ord={janela:(a,b)=>rank[janela(a)[0]]-rank[janela(b)[0]]||(+a.ate||9999)-(+b.ate||9999),ano:(a,b)=>(+a.ano||9999)-(+b.ano||9999),nome:(a,b)=>(a.produtor+a.nome).localeCompare(b.produtor+b.nome,'pt'),valor:(a,b)=>(b.preco*b.qtd)-(a.preco*a.qtd),nota:(a,b)=>b.nota-a.nota}[U.ord];
+  const ord={janela:(a,b)=>rank[janela(a)[0]]-rank[janela(b)[0]]||(+a.ate||9999)-(+b.ate||9999),ano:(a,b)=>(+a.ano||9999)-(+b.ano||9999),nome:(a,b)=>(a.produtor+a.nome).localeCompare(b.produtor+b.nome,'pt'),valor:(a,b)=>(valorUnit(b)*b.qtd)-(valorUnit(a)*a.qtd),nota:(a,b)=>b.nota-a.nota}[U.ord];
   return l.sort(ord);
 }
 function titulo(v){return esc(v.produtor)+(v.produtor&&v.nome?' · ':'')+esc(v.nome)}
 
 const root=document.getElementById('root');
 function vTop(){
-  const a=ativos(),gar=a.reduce((s,v)=>s+(+v.qtd||0),0),val=a.reduce((s,v)=>s+(+v.qtd||0)*(+v.preco||0),0);
+  const a=ativos(),gar=a.reduce((s,v)=>s+(+v.qtd||0),0);
+  // Valor da garrafeira a preços de mercado (média das lojas); sem preço de mercado, usa o preço pago.
+  const vm=valorMercado(a),val=vm.total;
   const now=a.filter(v=>janela(v)[0]==='now').reduce((s,v)=>s+ +v.qtd,0),past=a.filter(v=>janela(v)[0]==='past').reduce((s,v)=>s+ +v.qtd,0);
   const vis=new Set(filtrados().map(v=>v.id));
   const dots=[];a.slice().sort((x,y)=>TIPOS.findIndex(t=>t[0]===x.tipo)-TIPOS.findIndex(t=>t[0]===y.tipo)).forEach(v=>{for(let i=0;i<Math.min(+v.qtd,60);i++)dots.push('<button class="btl'+(vis.has(v.id)?'':' dim')+'" style="background:'+TC[v.tipo]+'" data-open="'+v.id+'" title="'+titulo(v)+' '+esc(v.ano)+'" aria-label="'+titulo(v)+' '+esc(v.ano)+'"></button>')});
@@ -192,7 +198,7 @@ function vTop(){
   const used=TIPOS.filter(t=>a.some(v=>v.tipo===t[0]));
   return '<div class="band"><div class="wrap"><h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+' · <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button>':'')+'</span>'+
   '<div class="top"><div class="rack"><p class="cap">Cada círculo é uma garrafa. Toca para abrir a ficha.</p>'+(shelves.join('')||'<div class="shelf"><span class="cap">Estante vazia</span></div>')+'</div>'+
-  '<div class="stats"><div class="stat"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></div><div class="stat"><b>'+now+'</b><span>prontas a beber</span></div><div class="stat"><b style="color:'+(past?'var(--rose)':'inherit')+'">'+past+'</b><span>passaram da janela</span></div><div class="stat"><b>'+eur(val)+'</b><span>valor pago em stock</span></div></div></div>'+
+  '<div class="stats"><div class="stat"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></div><div class="stat"><b>'+now+'</b><span>prontas a beber</span></div><div class="stat"><b style="color:'+(past?'var(--rose)':'inherit')+'">'+past+'</b><span>passaram da janela</span></div><div class="stat"><b>'+eur(val)+'</b><span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></div></div></div>'+
   '<div class="legend">'+used.map(t=>'<span><i style="background:'+t[2]+'"></i>'+t[1]+'</span>').join('')+'</div></div></div>';
 }
 function vList(){
@@ -206,7 +212,7 @@ function vList2(){
   const chipsT=[['','Todos']].concat(TIPOS.map(t=>[t[0],t[1]])).map(([k,n])=>'<button class="chip" data-tipo="'+k+'" aria-pressed="'+(U.tipo===k)+'">'+n+'</button>').join('');
   const chipsJ=[['','Qualquer janela'],['now','Beber agora'],['past','Passou da janela'],['keep','A guardar'],['zero','Já bebidos']].map(([k,n])=>'<button class="chip" data-jan="'+k+'" aria-pressed="'+(U.jan===k)+'">'+n+'</button>').join('');
   const items=l.map(v=>{const j=janela(v);return '<button class="wine" data-open="'+v.id+'"><span class="dot" style="background:'+TC[v.tipo]+'"></span><span><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3><span class="sub">'+[TN[v.tipo],v.regiao,v.local].filter(Boolean).map(esc).join(' · ')+'</span><br>'+(j[2]?'<span class="pill '+j[2]+'">'+esc(j[1])+'</span>':'')+(v.nota?'<span class="pill" style="color:#b8862f">'+'★'.repeat(v.nota)+'</span>':'')+(v.pmed!==''&&v.pmed!=null?'<span class="pill p-keep">mercado ~'+eur(v.pmed)+'</span>':'')+(v.ex?'<span class="pill p-keep">exemplo</span>':'')+'</span><span class="qty"><b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span></span></button>'}).join('');
-  return '<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano, local…" value="'+esc(U.q)+'" aria-label="Procurar"><select id="ord" aria-label="Ordenar" style="width:auto"><option value="janela">Ordenar: urgência de beber</option><option value="ano">Colheita</option><option value="nome">Produtor</option><option value="valor">Valor em stock</option><option value="nota">Pontuação</option></select><button data-act="novo">Adicionar vinho</button></div>'+
+  return '<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano, local…" value="'+esc(U.q)+'" aria-label="Procurar"><select id="ord" aria-label="Ordenar" style="width:auto"><option value="janela">Ordenar: urgência de beber</option><option value="ano">Colheita</option><option value="nome">Produtor</option><option value="valor">Valor (mercado)</option><option value="nota">Pontuação</option></select><button data-act="novo">Adicionar vinho</button></div>'+
   '<div class="chips">'+chipsT+'</div><div class="chips" style="margin:6px 0 16px">'+chipsJ+'</div>'+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
   '<div class="list">'+(items||'<div class="empty">'+(S.vinhos.length?'Nenhum vinho corresponde aos filtros.':'A garrafeira está vazia. Adiciona o primeiro vinho.')+'</div>')+'</div>'+
