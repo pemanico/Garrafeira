@@ -306,7 +306,8 @@ async function lerRotulo(file){
     if(r.ano&&+r.ano>1800)d.ano=parseInt(r.ano);
     if(TIPOS.some(t=>t[0]===r.tipo))d.tipo=r.tipo;
     const fm=String(r.formato||'').replace(/\s/g,'').replace(/^1,5l$/i,'150cl').replace(/^3l$/i,'300cl').replace(/^0,375l$/i,'37,5cl').toLowerCase();if(FORMATOS.includes(fm))d.formato=fm;
-    U.ia={msg:'Lido do rótulo'+(r.motor?' por '+MN[r.motor]:'')+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita ('+(d.ano||'sem colheita = NV')+') e o formato antes de pesquisar.',acao:true};
+    const alt=(r.falharam||[]).length?(r.falharam.map(f=>MN[f.motor]||f.motor).join(' e ')+' não '+(r.falharam.length>1?'responderam':'respondeu')+'. '):'';
+    U.ia={msg:alt+'Lido do rótulo'+(r.motor?' por '+MN[r.motor]:'')+(r.confianca?' (confiança '+({media:'média'}[r.confianca]||r.confianca)+')':'')+'. '+(r.duvidas?'Dúvidas: '+r.duvidas+' ':'')+'Confirma a colheita ('+(d.ano||'sem colheita = NV')+') e o formato antes de pesquisar.',acao:true};
   }catch(e){U.ia={msg:'Não consegui ler o rótulo: '+e.message}}
   render();
 }

@@ -14,7 +14,7 @@
 //   ORIGENS             origens permitidas no CORS, separadas por vírgula
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { extrairJSON, juntar, resumir, type Oferta } from "./precos.ts";
-import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto } from "./lojas.ts";
+import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto, limparProdutor } from "./lojas.ts";
 
 const MODELO_CLAUDE = Deno.env.get("MODELO_CLAUDE") || Deno.env.get("MODELO") || "claude-sonnet-5-5";
 const MODELO_GEMINI = Deno.env.get("MODELO_GEMINI") || "gemini-3.6-flash";
@@ -155,7 +155,7 @@ const CAMPOS = `{"produtor": "", "nome": "", "ano": null, "tipo": "tinto|branco|
 "regiao": "", "pais": "", "castas": "", "formato": "75cl", "confianca": "alta|media|baixa", "duvidas": ""}`;
 const PEDIDO_ROTULO = "Isto é o rótulo de uma garrafa de vinho. Lê o que está escrito e devolve SÓ este JSON, sem mais texto:\n" +
   CAMPOS +
-  "\nRegras: copia nomes tal como aparecem no rótulo; 'nome' é o nome do vinho sem o produtor; " +
+  "\nRegras: copia nomes tal como aparecem no rótulo; 'produtor' é a marca ou casa em destaque (ex.: 'Tapada do Chaves'), NUNCA a firma legal do contrarrótulo (sem 'Sociedade…', 'Lda.', 'S.A.'); 'nome' é o nome do vinho sem o produtor; " +
   "'ano' é a colheita em número, ou null se não estiver visível ou for não-datado (NV) — NÃO adivinhes; " +
   "'formato' só se estiver escrito (ex.: 75cl, 1,5L), senão 75cl; " +
   "em 'duvidas' explica em português o que não conseguiste ler ou inferiste.";
@@ -406,15 +406,27 @@ Deno.serve(async (req) => {
       const mt = String(b.tipo || "image/jpeg");
       if (!img || img.length > MAX_IMG) return json(req, { erro: "Imagem em falta ou demasiado grande." }, 400);
       if (!/^image\/(jpeg|png|webp|gif)$/.test(mt)) return json(req, { erro: "Formato de imagem não suportado." }, 400);
+      // Tenta o motor escolhido; se falhar (sobrecarga, quota, chave…), passa aos outros com chave.
       const [m] = escolher(b.motor, false);
+      const ordem = [m, ...disponiveis().filter((x) => LLMS.includes(x) && x !== m)];
+      const falharam: { motor: string; erro: string }[] = [];
       const t0 = Date.now();
-      const out = await identificar(m, img, mt);
-      console.log(JSON.stringify({ acao: "identificar", motor: m, ms: Date.now() - t0, confianca: out.confianca, ano: out.ano ?? null }));
-      return json(req, out);
+      for (const x of ordem) {
+        try {
+          const out: any = await identificar(x, img, mt);
+          if (out.produtor) out.produtor = limparProdutor(String(out.produtor));
+          console.log(JSON.stringify({ acao: "identificar", motor: x, ms: Date.now() - t0, confianca: out.confianca, ano: out.ano ?? null, falharam: falharam.map((f) => f.motor + ": " + f.erro.slice(0, 120)) }));
+          return json(req, { ...out, falharam });
+        } catch (e) {
+          falharam.push({ motor: x, erro: String((e as Error).message || e) });
+        }
+      }
+      throw new Error("Nenhum motor conseguiu ler o rótulo. " + falharam.map((f) => f.erro).join(" · "));
     }
     if (b.acao === "precos") {
       const v = b.vinho || {};
       if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
+      if (v.produtor) v.produtor = limparProdutor(String(v.produtor));
       const t0 = Date.now();
       const out = await precos(v, escolher(b.motor, true));
       console.log(JSON.stringify({ acao: "precos", ms: Date.now() - t0, n: out.n, motores: Object.fromEntries(Object.entries(out.motores).map(([k, x]: [string, any]) => [k, { n: x.n, ms: x.ms, ofertas: x.ofertas.length, erro: x.erro || undefined, excl: x.ofertas.filter((o: any) => !o.incluido).map((o: any) => o.loja + ": " + o.motivo) }])) }));

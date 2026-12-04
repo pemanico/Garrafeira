@@ -139,7 +139,7 @@ export function lerPagina(html: string): LeituraPagina {
 
 /* ---------- O produto da página é o nosso vinho? ---------- */
 
-const semAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const semAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const PALAVRAS_VAZIAS = new Set(["de", "da", "do", "das", "dos", "e", "o", "a", "the", "vinho", "wine", "tinto", "branco", "rose",
   "red", "white", "doc", "doc.", "igp", "vr", "regional", "quinta", "herdade", "casa", "75cl", "cl", "garrafa"]);
 const fichas = (s: string) => semAcentos(s).replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !PALAVRAS_VAZIAS.has(w) && !/^(19|20)\d\d$/.test(w));
@@ -160,19 +160,42 @@ export function formatoNoTexto(s: string): number | null {
   return Math.round(cl * 10) / 10;
 }
 
+// Nome comercial do produtor, sem a firma legal: "Tapada do Chaves — Sociedade Agrícola …, Lda." → "Tapada do Chaves".
+const FIRMA = /\b(sociedade|soc\.?|agr[ií]cola|comercial|unipessoal|limitada|lda\.?|l\.?da|s\.?\s?a\.?|sgps|c\.?r\.?l\.?|vinhos e derivados)(?=\s|,|\.|$)/gi;
+export function limparProdutor(p: string): string {
+  let s = String(p || "").trim();
+  if (!s) return s;
+  // Corta no primeiro separador forte (— – - , |) se a parte seguinte tiver ar de firma.
+  const m = s.match(/^(.+?)\s*(?:\s[—–-]\s|,|\|)\s*(.+)$/);
+  if (m && (m[2].match(FIRMA) || []).length) s = m[1];
+  const limpo = s.replace(FIRMA, " ").replace(/\s+/g, " ").replace(/[\s,.—–-]+$/, "").trim();
+  return limpo || s.trim();
+}
+
+const GENERICAS = new Set(["reserva", "grande", "vinhas", "velhas", "escolha", "colheita", "selecionada", "seleccionada", "selecao",
+  "superior", "especial", "private", "selection", "premium", "garrafeira", "limited", "edition", "edicao", "old", "vines", "classico",
+  "touriga", "nacional", "franca", "syrah", "alicante", "bouschet", "aragonez", "tinta", "roriz", "baga", "alvarinho", "encruzado",
+  "arinto", "antao", "vaz", "loureiro", "field", "blend", "single", "vineyard", "vinha", "lote", "estagiado", "barrica", "talha"]);
+
 /**
  * Compara o nome do produto na página com o vinho procurado.
  * Devolve null se corresponde, ou o motivo da exclusão.
  */
 export function confere(nomePagina: string, alvo: { produtor?: string; nome?: string; ano?: number | null; cl?: number }): string | null {
   const np = nomePagina || "";
-  const procuradas = [...new Set(fichas([alvo.produtor || "", alvo.nome || ""].join(" ")))];
-  if (procuradas.length) {
-    const tem = new Set(fichas(np));
-    const achadas = procuradas.filter((w) => tem.has(w)).length;
-    // Exige a maior parte das palavras do nome do vinho (≥ 60%, mínimo 1).
-    if (achadas < Math.max(1, Math.ceil(procuradas.length * 0.6))) return "outro produto na página";
-  }
+  const tem = new Set(fichas(np));
+  const prod = [...new Set(fichas(limparProdutor(alvo.produtor || "")))];
+  const nome = [...new Set(fichas(alvo.nome || ""))].filter((w) => !prod.includes(w));
+  const ha = (l: string[]) => l.filter((w) => tem.has(w)).length;
+  // O nome do vinho conta mais: ≥ 60% das palavras do nome e pelo menos uma do produtor.
+  // Sem nome, ≥ 60% das palavras do produtor.
+  if (nome.length) {
+    if (ha(nome) < Math.max(1, Math.ceil(nome.length * 0.6))) return "outro produto na página";
+    // Muitas lojas omitem o produtor no nome do produto ("Cem Reis 2017"): aceita-se se o nome tiver
+    // palavras próprias e estiverem todas lá. Nomes genéricos ("Vinhas Velhas", "Reserva") exigem o produtor.
+    const proprias = nome.filter((w) => !GENERICAS.has(w));
+    if (prod.length && !ha(prod) && !(proprias.length && ha(proprias) === proprias.length)) return "outro produto na página";
+  } else if (prod.length && ha(prod) < Math.max(1, Math.ceil(prod.length * 0.6))) return "outro produto na página";
   const anos = anosNoTexto(np);
   if (alvo.ano && anos.length && !anos.includes(alvo.ano)) return "colheita " + anos.join("/");
   const f = formatoNoTexto(np);
