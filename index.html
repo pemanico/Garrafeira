@@ -189,13 +189,14 @@ function janela(v){
   return ['now','Beber agora'+(ate?' · até '+ate:''),'p-now'];
 }
 const ativos=()=>S.vinhos.filter(v=>+v.qtd>0);
+const temMercado=v=>v.pmed!==''&&v.pmed!=null;
 const valorUnit=v=>(v.pmed!==''&&v.pmed!=null)?+v.pmed:(+v.preco||0);
 function valorMercado(l){let total=0,comMercado=0,semMercado=0,semNada=0;
   for(const v of l){const q=+v.qtd||0;if(v.pmed!==''&&v.pmed!=null){total+=q*v.pmed;comMercado++}else{semMercado++;if(+v.preco)total+=q*v.preco;else semNada++}}
   return{total,comMercado,semMercado,semNada}}
 function filtrados(){
   const q=U.q.trim().toLowerCase();
-  let l=S.vinhos.filter(v=>(U.jan==='zero'?+v.qtd===0:+v.qtd>0)&&(!U.tipo||v.tipo===U.tipo)&&(!U.jan||U.jan==='zero'||janela(v)[0]===U.jan)&&(!q||[v.nome,v.produtor,v.regiao,v.castas,v.ano,v.local,v.notas].join(' ').toLowerCase().includes(q)));
+  let l=S.vinhos.filter(v=>(U.jan==='zero'?+v.qtd===0:+v.qtd>0)&&(!U.tipo||v.tipo===U.tipo)&&(!U.jan||U.jan==='zero'||janela(v)[0]===U.jan)&&(!U.sp||!temMercado(v))&&(!q||[v.nome,v.produtor,v.regiao,v.castas,v.ano,v.local,v.notas].join(' ').toLowerCase().includes(q)));
   const rank={past:0,now:1,'':2,keep:3};
   const ord={janela:(a,b)=>rank[janela(a)[0]]-rank[janela(b)[0]]||(+a.ate||9999)-(+b.ate||9999),ano:(a,b)=>(+a.ano||9999)-(+b.ano||9999),nome:(a,b)=>(a.produtor+a.nome).localeCompare(b.produtor+b.nome,'pt'),valor:(a,b)=>(valorUnit(b)*b.qtd)-(valorUnit(a)*a.qtd),nota:(a,b)=>b.nota-a.nota}[U.ord];
   return l.sort(ord);
@@ -225,7 +226,7 @@ function vList2(){
   const chipsJ=[['','Qualquer janela'],['now','Beber agora'],['past','Passou da janela'],['keep','A guardar'],['zero','Já bebidos']].map(([k,n])=>'<button class="chip" data-jan="'+k+'" aria-pressed="'+(U.jan===k)+'">'+n+'</button>').join('');
   const items=l.map(v=>'<button class="wine so" data-open="'+v.id+'"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3><span class="qty"><b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span></span></button>').join('');
   return '<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar"><select id="ord" aria-label="Ordenar" style="width:auto"><option value="janela">Ordenar: urgência de beber</option><option value="ano">Colheita</option><option value="nome">Produtor</option><option value="valor">Valor (mercado)</option><option value="nota">Pontuação</option></select><button data-act="novo">Adicionar vinho</button></div>'+
-  '<div class="chips">'+chipsT+'</div><div class="chips" style="margin:6px 0 16px">'+chipsJ+'</div>'+
+  '<div class="chips">'+chipsT+'</div><div class="chips" style="margin:6px 0 16px">'+chipsJ+(()=>{const n=S.vinhos.filter(v=>+v.qtd>0&&!temMercado(v)).length;return n||U.sp?'<button class="chip" data-act="semprec" aria-pressed="'+!!U.sp+'">Sem preço de mercado ('+n+')</button>':''})()+'</div>'+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
   '<div class="list">'+(items||'<div class="empty">'+(S.vinhos.length?'Nenhum vinho corresponde aos filtros.':'A garrafeira está vazia. Adiciona o primeiro vinho.')+'</div>')+'</div>'+
   '<details class="note" style="padding-bottom:40px"><summary>Exportar / importar</summary><p>Copia o CSV para Excel, ou guarda o JSON como cópia de segurança.</p><div class="acts"><button class="ghost" data-act="csv">Copiar CSV</button><button class="ghost" data-act="json">Copiar JSON</button></div><p id="cpmsg"></p><textarea id="imp" placeholder="Cola aqui um JSON exportado para importar"></textarea><div class="acts"><button class="ghost" data-act="imp">Importar JSON</button></div></details></div>';
@@ -405,6 +406,7 @@ root.addEventListener('click',async e=>{
   if(d.jan!==undefined){U.jan=d.jan;return render()}
   if(d.star){U.draft.nota=U.draft.nota===+d.star?0:+d.star;return render()}
   const a=d.act;
+  if(a==='semprec'){U.sp=!U.sp;return render()}
   if(a==='novo'){U.dup=null;U.dupOk=false;U.draft=W({});U.del=false;U.beber=null;U.ia=null;return render()}
   if(a==='fechar'){U.draft=null;U.dup=null;U.dupOk=false;return render()}
   if(a==='guardar'){const d=U.draft,novo=!S.vinhos.some(v=>v.id===d.id),r=novo&&!U.dupOk?repetido(d):null;if(r){U.dup=r.id;return render()}commit();U.draft=null;U.dup=null;U.dupOk=false;return render()}
