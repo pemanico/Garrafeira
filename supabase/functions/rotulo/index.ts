@@ -14,7 +14,7 @@
 //   ORIGENS             origens permitidas no CORS, separadas por vírgula
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { extrairJSON, juntar, resumir, type Oferta } from "./precos.ts";
-import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto, limparProdutor } from "./lojas.ts";
+import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto, limparProdutor, moedaProvavel } from "./lojas.ts";
 
 const MODELO_CLAUDE = Deno.env.get("MODELO_CLAUDE") || Deno.env.get("MODELO") || "claude-sonnet-5-5";
 const MODELO_GEMINI = Deno.env.get("MODELO_GEMINI") || "gemini-3.6-flash";
@@ -318,13 +318,16 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
     const o: Oferta = {
       ...base,
       preco: lp.preco,
-      moeda: lp.moeda || "EUR",
+      // Só euros: a moeda vem da página; se ela não a disser, deduz-se do domínio e dos símbolos.
+      moeda: lp.moeda || moedaProvavel(pg.html, l.host) || "?",
       ano: anosPag.length === 1 ? anosPag[0] : null,
       formato: fPag ? fPag + "cl" : null,
       verificado: lp.preco != null,
     };
     if (lp.preco == null) return { ...o, incluido: false, motivo: "sem preço legível na página" };
     if (fora) return { ...o, incluido: false, motivo: fora };
+    if (o.moeda === "?") return { ...o, incluido: false, motivo: "moeda desconhecida" };
+    if (o.moeda !== "EUR") return { ...o, incluido: false, motivo: "preço em " + o.moeda };
     // Esgotado conta na mesma: é o preço a que a loja vende o vinho. Fica marcado.
     return lp.disponivel === false ? { ...o, esgotado: true } : o;
   }));

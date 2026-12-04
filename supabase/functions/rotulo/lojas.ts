@@ -108,7 +108,7 @@ export function lerPagina(html: string): LeituraPagina {
       // Várias ofertas: prefere EUR e disponível, depois a mais barata.
       of.sort((a, b) => Number(b.moeda === "EUR") - Number(a.moeda === "EUR") || Number(b.disponivel !== false) - Number(a.disponivel !== false) || (a.preco! - b.preco!));
       const o = of[0];
-      return { preco: o.preco, moeda: o.moeda || "EUR", nome: p.name ? decodeEnt(String(p.name)) : titulo, fonte: "json-ld", disponivel: o.disponivel !== null ? o.disponivel : (esgotadoNoHTML(html) === true ? false : null), produto: true };
+      return { preco: o.preco, moeda: o.moeda || null, nome: p.name ? decodeEnt(String(p.name)) : titulo, fonte: "json-ld", disponivel: o.disponivel !== null ? o.disponivel : (esgotadoNoHTML(html) === true ? false : null), produto: true };
     }
   }
 
@@ -119,8 +119,8 @@ export function lerPagina(html: string): LeituraPagina {
   // 2) Meta tags (Open Graph / Facebook product)
   const pm = numero(meta(html, "product:price:amount") || meta(html, "og:price:amount") || "");
   if (pm != null) {
-    const moeda = meta(html, "product:price:currency") || meta(html, "og:price:currency") || "EUR";
-    return { preco: pm, moeda: moeda.toUpperCase(), nome: titulo, fonte: "meta", disponivel: disp, produto: true };
+    const moeda = meta(html, "product:price:currency") || meta(html, "og:price:currency");
+    return { preco: pm, moeda: moeda ? moeda.toUpperCase() : null, nome: titulo, fonte: "meta", disponivel: disp, produto: true };
   }
 
   // 3) Microdata itemprop="price" — só numa página de produto (numa listagem há um preço por artigo).
@@ -131,10 +131,26 @@ export function lerPagina(html: string): LeituraPagina {
     const pmi = mi ? numero(mi[1] || mi[2]) : null;
     if (pmi != null) {
       const mc = html.match(/itemprop=["']priceCurrency["'][^>]*content=["']([A-Za-z]{3})["']|content=["']([A-Za-z]{3})["'][^>]*itemprop=["']priceCurrency["']/i);
-      return { preco: pmi, moeda: ((mc && (mc[1] || mc[2])) || "EUR").toUpperCase(), nome: titulo, fonte: "microdata", disponivel: disp, produto: true };
+      return { preco: pmi, moeda: mc && (mc[1] || mc[2]) ? (mc[1] || mc[2]).toUpperCase() : null, nome: titulo, fonte: "microdata", disponivel: disp, produto: true };
     }
   }
   return { ...vazio, nome: titulo, produto: ogProduto || (itemProduto && nPrecos <= 1), disponivel: disp };
+}
+
+// Moeda quando a página não a declara: pelo domínio e pelos símbolos no texto. null = não se sabe.
+export function moedaProvavel(html: string, host: string): string | null {
+  const h = String(host || "").toLowerCase();
+  if (/\.br$/.test(h)) return "BRL";
+  if (/\.uk$/.test(h)) return "GBP";
+  if (/\.ch$/.test(h)) return "CHF";
+  const euro = /€|&euro;|&#8364;|\bEUR\b/.test(html);
+  const outra = /R\$|US\$|£|&pound;|\bBRL\b|\bUSD\b|\bGBP\b/.test(html);
+  if (euro && !outra) return "EUR";
+  if (!euro && /R\$|\bBRL\b/.test(html)) return "BRL";
+  if (!euro && /£|&pound;|\bGBP\b/.test(html)) return "GBP";
+  if (!euro && /US\$|\bUSD\b/.test(html)) return "USD";
+  // Lojas .pt sem nenhuma outra moeda à vista vendem em euros.
+  return euro || /\.pt$/.test(h) ? "EUR" : null;
 }
 
 /* ---------- O produto da página é o nosso vinho? ---------- */
@@ -177,6 +193,11 @@ const GENERICAS = new Set(["reserva", "grande", "vinhas", "velhas", "escolha", "
   "touriga", "nacional", "franca", "syrah", "alicante", "bouschet", "aragonez", "tinta", "roriz", "baga", "alvarinho", "encruzado",
   "arinto", "antao", "vaz", "loureiro", "field", "blend", "single", "vineyard", "vinha", "lote", "estagiado", "barrica", "talha"]);
 
+// Palavras que as lojas juntam ao nome do produto e que não o distinguem (regiões, cor, formato).
+const IGNORAR_PAGINA = new Set(["douro", "alentejo", "dao", "bairrada", "verde", "verdes", "lisboa", "tejo", "setubal", "peninsula",
+  "minho", "moncao", "melgaco", "algarve", "beira", "interior", "tras", "montes", "acores", "madeira", "portugal", "rosado",
+  "ml", "lt", "magnum", "reserve", "estate", "cx", "caixa", "un", "unid", "garrafas", "tinta", "red", "blanc"]);
+
 /**
  * Compara o nome do produto na página com o vinho procurado.
  * Devolve null se corresponde, ou o motivo da exclusão.
@@ -187,15 +208,24 @@ export function confere(nomePagina: string, alvo: { produtor?: string; nome?: st
   const prod = [...new Set(fichas(limparProdutor(alvo.produtor || "")))];
   const nome = [...new Set(fichas(alvo.nome || ""))].filter((w) => !prod.includes(w));
   const ha = (l: string[]) => l.filter((w) => tem.has(w)).length;
-  // O nome do vinho conta mais: ≥ 60% das palavras do nome e pelo menos uma do produtor.
-  // Sem nome, ≥ 60% das palavras do produtor.
-  if (nome.length) {
-    if (ha(nome) < Math.max(1, Math.ceil(nome.length * 0.6))) return "outro produto na página";
-    // Muitas lojas omitem o produtor no nome do produto ("Cem Reis 2017"): aceita-se se o nome tiver
-    // palavras próprias e estiverem todas lá. Nomes genéricos ("Vinhas Velhas", "Reserva") exigem o produtor.
-    const proprias = nome.filter((w) => !GENERICAS.has(w));
-    if (prod.length && !ha(prod) && !(proprias.length && ha(proprias) === proprias.length)) return "outro produto na página";
-  } else if (prod.length && ha(prod) < Math.max(1, Math.ceil(prod.length * 0.6))) return "outro produto na página";
+  const bate = (() => {
+    // O nome do vinho conta mais: ≥ 60% das palavras do nome e pelo menos uma do produtor.
+    // Sem nome, ≥ 60% das palavras do produtor.
+    if (nome.length) {
+      if (ha(nome) < Math.max(1, Math.ceil(nome.length * 0.6))) return false;
+      // Muitas lojas omitem o produtor no nome do produto ("Cem Reis 2017"): aceita-se se o nome tiver
+      // palavras próprias e estiverem todas lá. Nomes genéricos ("Vinhas Velhas", "Reserva") exigem o produtor.
+      const proprias = nome.filter((w) => !GENERICAS.has(w));
+      if (prod.length && !ha(prod) && !(proprias.length && ha(proprias) === proprias.length)) return false;
+    } else if (prod.length && ha(prod) < Math.max(1, Math.ceil(prod.length * 0.6))) return false;
+    return true;
+  })();
+  // Também serve se todas as palavras do produto na página forem nossas e houver pelo menos uma própria:
+  // "Legado Tinto 2015" para Sogrape · Legado Ferreirinha (a loja omite a casa e o grupo).
+  const pagina = [...tem].filter((w) => !IGNORAR_PAGINA.has(w) && !/^\d+(cl|ml|l|lt)?$/.test(w));
+  const nossas = new Set([...prod, ...nome]);
+  const subconjunto = pagina.length > 0 && pagina.every((w) => nossas.has(w)) && pagina.some((w) => !GENERICAS.has(w));
+  if (!bate && !subconjunto) return "outro produto na página";
   const anos = anosNoTexto(np);
   if (alvo.ano && anos.length && !anos.includes(alvo.ano)) return "colheita " + anos.join("/");
   const f = formatoNoTexto(np);
