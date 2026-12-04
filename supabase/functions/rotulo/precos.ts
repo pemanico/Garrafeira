@@ -13,6 +13,7 @@ export type Oferta = {
   motor?: string;    // claude | gemini | grok | google | ambos
   verificado?: boolean; // preço lido na própria página da loja
   dominio?: string;  // domínio confirmado (quando o url é um redirect da pesquisa)
+  esgotado?: boolean; // a loja mostra o vinho como esgotado (o preço conta na mesma)
 };
 
 export type Resumo = {
@@ -84,7 +85,7 @@ export function resumir(
     const moeda = (o.moeda || "EUR").toUpperCase();
     const anoO = o.ano ? parseInt(String(o.ano)) : null;
     const clO = cl(o.formato);
-    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null, ...(o.motor ? { motor: o.motor } : {}), ...(o.dominio ? { dominio: o.dominio } : {}), ...(o.verificado ? { verificado: true } : {}) };
+    const base: Oferta = { loja: String(o.loja || h || "?"), url: String(o.url || ""), preco: p, moeda, ano: anoO, formato: o.formato ?? null, ...(o.motor ? { motor: o.motor } : {}), ...(o.dominio ? { dominio: o.dominio } : {}), ...(o.verificado ? { verificado: true } : {}), ...(o.esgotado ? { esgotado: true } : {}) };
     const fora = (motivo: string): Oferta => ({ ...base, incluido: false, motivo });
     // Exclusão já decidida a montante (ex.: página não é deste vinho, página bloqueou).
     if (o.incluido === false && o.motivo) return fora(o.motivo);
@@ -141,7 +142,7 @@ export function juntar(listas: Oferta[][]): Oferta[] {
       const pa = num(ja.preco), po = num(o.preco);
       // Um preço lido na página da loja ganha sempre a um preço dito por um modelo; entre iguais, o mais baixo.
       const melhor = po != null && (pa == null || (!!o.verificado !== !!ja.verificado ? !!o.verificado : po < pa));
-      if (melhor) { ja.preco = o.preco; ja.url = o.url; ja.dominio = o.dominio; ja.verificado = o.verificado; ja.ano = o.ano ?? ja.ano; ja.formato = o.formato ?? ja.formato; }
+      if (melhor) { ja.preco = o.preco; ja.url = o.url; ja.dominio = o.dominio; ja.verificado = o.verificado; ja.esgotado = o.esgotado; ja.ano = o.ano ?? ja.ano; ja.formato = o.formato ?? ja.formato; }
     }
   }
   return [...porLoja.values(), ...semDominio];

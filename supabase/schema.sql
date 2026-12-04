@@ -77,3 +77,18 @@ alter table public.vinhos
   add column if not exists precos_em    timestamptz;
 -- Resumo por motor (claude / gemini) para comparar
 alter table public.vinhos add column if not exists precos_motores jsonb not null default '{}'::jsonb;
+
+-- Foto do rótulo: caminho no bucket privado "rotulos" (<user_id>/<vinho_id>.jpg)
+alter table public.vinhos add column if not exists rotulo text;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('rotulos', 'rotulos', false, 2097152, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+create policy "rotulos: ler os próprios" on storage.objects for select to authenticated
+  using (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "rotulos: criar os próprios" on storage.objects for insert to authenticated
+  with check (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "rotulos: alterar os próprios" on storage.objects for update to authenticated
+  using (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "rotulos: apagar os próprios" on storage.objects for delete to authenticated
+  using (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);

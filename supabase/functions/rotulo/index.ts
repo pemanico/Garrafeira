@@ -324,9 +324,9 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
       verificado: lp.preco != null,
     };
     if (lp.preco == null) return { ...o, incluido: false, motivo: "sem preço legível na página" };
-    if (lp.disponivel === false) return { ...o, incluido: false, motivo: "esgotado" };
     if (fora) return { ...o, incluido: false, motivo: fora };
-    return o;
+    // Esgotado conta na mesma: é o preço a que a loja vende o vinho. Fica marcado.
+    return lp.disponivel === false ? { ...o, esgotado: true } : o;
   }));
   // Mantém as 10 primeiras páginas de produto (pela ordem do Google) e as não-produto que vieram antes delas.
   let nProd = 0;
