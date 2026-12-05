@@ -46,7 +46,7 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Lotes (`lote()`): "Atualizar preços com +30 dias" (menu Conta) e "Procurar colheitas recentes" (vista troca), até 10 vinhos de cada vez, sequencial, com Parar e resumo. Ficha: link "Ver no Wine-Searcher" e "Outras colheitas à venda".
 - Modo rápido (Conta → "Catalogar várias seguidas", `U.rapido`): foto → rótulo lido → confirmar (passo −/+ de garrafas, barra de guardar fixa em baixo) → "Guardar e próxima" abre logo a câmara (`proxima()`, tem de ser no mesmo toque). Repetidos somam e seguem. Sem janela nem preços automáticos nesse modo.
 - Quota SerpApi: ação `quota` (account.json, não gasta pesquisas) mostrada no menu Conta; os lotes da app não passam do que resta.
-- Preço de lançamento na ficha (editável; editar apaga a estimativa) e "Valorização": lançamento → mercado hoje, total e %/ano desde colheita+2 (`valoriza()`); também na vista Valor.
+- Ficha: três preços lado a lado (`vTrio`: Pago | Lançamento | Atual = média de mercado), botão "Paguei o preço de lançamento". Editar o lançamento apaga a estimativa. "Valorização" (`valoriza()`): base = preço pago, senão o de lançamento; total e %/ano desde colheita+2; também na vista Valor. No modo rápido o trio aparece logo a seguir às garrafas.
 - Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
 
 ## Como trabalhar aqui

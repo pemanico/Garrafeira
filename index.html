@@ -162,6 +162,7 @@ body.inv-on{background:#fff;color-scheme:light}
 .vhead{display:flex;align-items:center;gap:10px;margin:2px 0 12px;scroll-margin-top:10px}.vhead h2{margin:0;font-size:22px}.vhead .note{margin:2px 0 0}.vhead>button{min-height:40px;width:40px;padding:0;font-size:22px}
 .sec{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.sec span{font-size:12px;color:var(--mute);font-weight:400}
 .drawer.rap{padding-bottom:0}.rap .fimbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--rule);z-index:2}
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}.trio>div{display:flex;flex-direction:column;gap:6px}.trio>div span{font-size:13px;color:var(--mute)}.trio>div b{font-size:18px;padding:10px 0}
 .qstep{display:flex;align-items:center;gap:12px;margin:0 0 14px}.qstep b{font-size:28px;min-width:2ch;text-align:center}.qstep button{min-width:52px;min-height:52px;font-size:24px;padding:0}.rapido{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px 12px}
 .mau{color:var(--rose)}.bom{color:#2e7d4f}.guarda{color:var(--mute)}
 .wine.so .wl{min-width:0}.wx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
@@ -336,13 +337,21 @@ function outrasColheitas(v){
   return Object.entries(m).map(([a,l])=>{const ps=Object.values(l).sort((x,y)=>x-y),k=ps.length>>1;return {ano:+a,med:ps.length%2?ps[k]:(ps[k-1]+ps[k])/2,min:ps[0],max:ps[ps.length-1],n:ps.length}}).sort((x,y)=>y.ano-x.ano);
 }
 // Valorização desde o lançamento: preço de mercado de hoje vs. preço de saída (taxa anual contada desde a colheita + 2 anos, a idade típica de saída).
+// Base: o que pagaste; sem preço pago, o de lançamento.
 function valoriza(v){
-  const l=+v.plan,h=+v.pmed;if(!(l>0)||!(h>0))return null;
-  const anos=Math.max(1,Y-((+v.ano||Y)+2)),tot=h/l-1;
-  return {tot,ano:Math.pow(h/l,1/anos)-1,anos,l,h};
+  const h=+v.pmed,p=+v.preco,l=+v.plan,b=p>0?p:l;if(!(h>0)||!(b>0))return null;
+  const anos=Math.max(1,Y-((+v.ano||Y)+2)),tot=h/b-1;
+  return {tot,ano:Math.pow(h/b,1/anos)-1,anos,base:b,pago:p>0,h,l:l>0?l:null};
 }
-function vValoriza(d){const z=valoriza(d);if(!z)return '';const pc=x=>(x>0?'+':'')+(x*100).toFixed(0).replace('-','−')+'%';
-  return '<p class="note full"><b>Valorização:</b> lançamento '+eur2(z.l)+' → hoje '+eur2(z.h)+' = <span class="'+(z.tot>0?'bom':'mau')+'">'+pc(z.tot)+'</span> (≈ '+pc(z.ano)+'/ano em ~'+z.anos+' anos)'+(+d.preco>0?' · pagaste '+eur2(d.preco):'')+'</p>'}
+const pc=x=>(x>0?'+':'')+(x*100).toFixed(0).replace('-','−')+'%';
+function vValoriza(d){const z=valoriza(d);if(!z)return '';
+  return '<p class="note full"><b>Valorização:</b> '+(z.pago?'pagaste ':'lançamento ')+eur2(z.base)+' → hoje '+eur2(z.h)+' = <span class="'+(z.tot>0?'bom':'mau')+'">'+pc(z.tot)+'</span> (≈ '+pc(z.ano)+'/ano em ~'+z.anos+' anos)'+
+    (z.pago&&z.l&&z.l!==z.base?' · desde o lançamento ('+eur2(z.l)+'): '+pc(z.h/z.l-1):'')+(z.pago?'':' · sem preço pago, conta o de lançamento')+'</p>'}
+// Os três preços lado a lado: pago e lançamento editáveis, atual = média de mercado.
+function vTrio(d){
+  const n=(k,l)=>'<label>'+l+'<input data-d="'+k+'" type="number" inputmode="decimal" value="'+esc(d[k])+'"></label>';
+  return '<div class="full trio">'+n('preco','Pago (€)')+n('plan','Lançamento (€)')+'<div><span>Atual</span><b>'+(temMercado(d)?eur2(d.pmed):'—')+'</b></div></div>'+
+    (+d.plan>0&&!(+d.preco>0)?'<p class="full" style="margin:-4px 0 6px"><button type="button" class="ghost" data-act="pagolanc" style="min-height:34px;padding:4px 12px">Paguei o preço de lançamento ('+eur2(d.plan)+')</button></p>':'')}
 // Parte do preço das lojas que um particular recebe ao vender (leilão, garrafeira, venda direta). À escolha; 60% por defeito.
 const pctVenda=()=>{try{return +localStorage.getItem('garrafeira-venda')||60}catch(e){return 60}};
 function troca(v){
@@ -597,7 +606,7 @@ const VISTAS={
     const varp=v=>{const h=(HIST[v.id]||[]).filter(x=>x.med>0);if(h.length<2)return '';const pc=(h[h.length-1].med/h[0].med-1)*100;return Math.abs(pc)<0.5?'':' <span class="'+(pc>0?'bom':'mau')+'">'+(pc>0?'▲':'▼')+Math.abs(pc).toFixed(0)+'%</span>'};
     return cabV('Valor de mercado',eur(vm.total)+' no total · '+vm.comMercado+' de '+a.length+' com preço de mercado')+
       '<div class="seg" role="group"><button data-vmodo="total" aria-pressed="'+(modo==='total')+'">Total (× garrafas)</button><button data-vmodo="unit" aria-pressed="'+(modo==='unit')+'">Por garrafa</button></div>'+
-      '<div class="list">'+l.map(v=>linha(v,'<span class="vbar"><i style="width:'+(100*val(v)/max).toFixed(1)+'%"></i></span>'+(temMercado(v)?'mercado':'preço pago')+varp(v)+(()=>{const z=valoriza(v);return z?' · <span class="'+(z.tot>0?'bom':'mau')+'">'+(z.tot>0?'+':'−')+Math.abs(z.tot*100).toFixed(0)+'% desde o lançamento</span>':''})(),'<b class="vv">'+eur(val(v))+'</b><span class="sub">'+(modo==='total'?esc(v.qtd)+' × '+eur(valorUnit(v)):'por garrafa')+'</span>')).join('')+'</div>'+
+      '<div class="list">'+l.map(v=>linha(v,'<span class="vbar"><i style="width:'+(100*val(v)/max).toFixed(1)+'%"></i></span>'+(temMercado(v)?'mercado':'preço pago')+varp(v)+(()=>{const z=valoriza(v);return z?' · <span class="'+(z.tot>0?'bom':'mau')+'">'+pc(z.tot)+(z.pago?' sobre o que pagaste':' desde o lançamento')+'</span>':''})(),'<b class="vv">'+eur(val(v))+'</b><span class="sub">'+(modo==='total'?esc(v.qtd)+' × '+eur(valorUnit(v)):'por garrafa')+'</span>')).join('')+'</div>'+
       (sem?'<p class="note">'+plural(sem,'vinho sem preço','vinhos sem preço')+' (não entram). <button class="ghost" data-act="nav-semprec" style="min-height:34px;padding:4px 12px">Ver</button></p>':'');
   }
 };function f(k,l,t,extra){const v=U.draft[k];return '<label'+(extra?' class="'+extra+'"':'')+'>'+l+'<input data-d="'+k+'" '+(t?'type="'+t+'" inputmode="'+(t==='number'?'decimal':'text')+'"':'')+' value="'+esc(v)+'"></label>'}
@@ -609,7 +618,7 @@ function vSheet(){
   return '<div class="sheet" data-act="fechar"><div class="drawer'+(U.rapido?' rap':'')+'" role="dialog" aria-modal="true" aria-label="Ficha do vinho">'+
   (U.rapido?'<p class="note rapido">📷 Modo rápido · '+plural(U.rapido.n,'garrafa catalogada','garrafas catalogadas')+'. Confirma produtor, vinho, colheita e garrafas; preços e janelas ficam para depois.</p>':'')+
   '<div class="hd">'+vFoto(d)+'<h2>'+(novo?'Novo vinho':titulo(d)||'Vinho')+'</h2></div>'+vIA(d,novo)+
-  (U.rapido?'<div class="qstep" role="group" aria-label="Garrafas"><button type="button" class="ghost" data-act="qmenos" aria-label="Menos uma">−</button><b>'+esc(d.qtd)+'</b><span>'+(+d.qtd===1?'garrafa':'garrafas')+'</span><button type="button" class="ghost" data-act="qmais" aria-label="Mais uma">+</button></div>':'')+
+  (U.rapido?'<div class="qstep" role="group" aria-label="Garrafas"><button type="button" class="ghost" data-act="qmenos" aria-label="Menos uma">−</button><b>'+esc(d.qtd)+'</b><span>'+(+d.qtd===1?'garrafa':'garrafas')+'</span><button type="button" class="ghost" data-act="qmais" aria-label="Mais uma">+</button></div><div class="form">'+vTrio(d)+'</div>':'')+
   (!novo?'<div class="acts" style="margin:6px 0 18px"><button data-act="beber"'+(+d.qtd>0?'':' disabled')+'>Abrir uma garrafa</button><button class="ghost" data-act="mais">+1 garrafa</button></div>':'')+
   (beb?'<div class="form" style="background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px;margin-bottom:16px"><label>Data<input type="date" data-b="d" value="'+esc(beb.d)+'"></label><label class="full">Nota de prova / ocasião<textarea data-b="txt">'+esc(beb.txt)+'</textarea></label><div class="acts full"><button data-act="confbeber">Registar e tirar 1 garrafa</button><button class="ghost" data-act="cancbeber">Cancelar</button></div></div>':'')+
   '<div class="form">'+f('produtor','Produtor','','full')+f('nome','Vinho','','full')+
@@ -618,7 +627,7 @@ function vSheet(){
   f('qtd','Garrafas','number')+'<label>Formato<select data-d="formato">'+['37,5cl','50cl','75cl','150cl','300cl'].map(x=>'<option'+(d.formato===x?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
   f('de','Beber a partir de','number')+f('ate','Beber até','number')+yErr+
   (CLOUD&&sess?'<div class="full jan">'+(d.jauto?'<p class="note">✨ Janela estimada: '+esc(d.jauto)+' Confirma com o produtor ou a crítica.</p>':'')+(U.jan_busy?'<p class="note" role="status">A estimar a janela…</p>':'<button type="button" class="ghost" data-act="sugjanela">✨ '+(d.de||d.ate?'Voltar a sugerir janela':'Sugerir janela de consumo')+'</button>')+'</div>':'')+
-  f('preco','Preço pago por garrafa (€)','number')+f('plan','Preço de lançamento (€)','number')+
+  (U.rapido?'':vTrio(d))+
   (d.plinfo?'<p class="note full">'+(/^não encontrado/.test(d.plinfo)?'Lançamento: '+esc(d.plinfo)+'.':'✨ '+esc(d.plinfo)+(d.plfonte&&/^https?:/.test(d.plfonte)?' · <a href="'+esc(d.plfonte)+'" target="_blank" rel="noopener noreferrer">fonte</a>':'')+' Confirma.')+'</p>':'')+vValoriza(d)+
   '<label class="full">A minha pontuação<span class="stars">'+[1,2,3,4,5].map(n=>'<button type="button" class="'+(d.nota>=n?'on':'')+'" data-star="'+n+'" aria-label="'+n+' estrelas">★</button>').join('')+'</span></label>'+
   '<label class="full">Notas<textarea data-d="notas">'+esc(d.notas)+'</textarea></label></div>'+
@@ -784,7 +793,7 @@ root.addEventListener('input',e=>{const t=e.target;
 root.addEventListener('change',e=>{const t=e.target;
   if(t.id==='foto'&&t.files&&t.files[0]){lerRotulo(t.files[0]);return}
   if(t.id==='ord'){U.ord=t.value;render()}
-  if(t.dataset.d!==undefined&&U.draft){U.draft[t.dataset.d]=t.value;if(['de','ate'].includes(t.dataset.d))U.draft.jauto='';if(t.dataset.d==='plan'){U.draft.plinfo='';U.draft.plfonte=''}if(['de','ate','tipo'].includes(t.dataset.d))render()}});
+  if(t.dataset.d!==undefined&&U.draft){U.draft[t.dataset.d]=t.value;if(['de','ate'].includes(t.dataset.d))U.draft.jauto='';if(t.dataset.d==='plan'){U.draft.plinfo='';U.draft.plfonte=''}if(['preco','plan'].includes(t.dataset.d))render();if(['de','ate','tipo'].includes(t.dataset.d))render()}});
 root.addEventListener('click',async e=>{
   if(U.menu&&!e.target.closest('.menu,.nav')){U.menu=false;render();return}
   const t=e.target.closest('button,[data-act]');if(!t)return;const d=t.dataset;
@@ -827,6 +836,7 @@ root.addEventListener('click',async e=>{
   if(a==='fechar'){U.draft=null;U.dup=null;U.dupOk=false;if(U.rapido&&t.dataset.act==='fechar'&&t.tagName==='BUTTON')return proxima(false);if(U.rapido)fimRapido();return render()}
   if(a==='guardar'||a==='fimrapido'){if(U.rapido&&!(U.draft.produtor||'').trim()&&!(U.draft.nome||'').trim()){U.draft=null;return proxima(a==='fimrapido')}const d=U.draft,novo=!S.vinhos.some(v=>v.id===d.id),r=novo&&!U.dupOk?repetido(d):null;if(r){U.dup=r.id;U.dupFim=a==='fimrapido';return render()}commit();if(U.rapido)U.rapido.n+=Math.max(0,parseInt(d.qtd)||0);U.draft=null;U.dup=null;U.dupOk=false;return proxima(a==='fimrapido')}
   if(a==='rapido'){U.rapido={n:0};U.menu=false;return proxima(false)}
+  if(a==='pagolanc'){U.draft.preco=U.draft.plan;return render()}
   if(a==='qmais'||a==='qmenos'){U.draft.qtd=Math.max(1,(parseInt(U.draft.qtd)||0)+(a==='qmais'?1:-1));return render()}
   if(a==='dupnovo'){U.dupOk=true;U.dup=null;return render()}
   if(a==='dupcanc'){U.dup=null;return render()}
