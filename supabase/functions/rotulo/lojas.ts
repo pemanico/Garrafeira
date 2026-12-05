@@ -242,6 +242,8 @@ const NAO_LOJAS = [
   "tripadvisor.", "decanter.com", "winespectator.com", "jancisrobinson.com", "robertparker.com",
   "vinhosdoporto.", "revistadevinhos.pt", "essenciadovinho.", "google.", "ebay.", "olx.pt",
   "idealo.", "kuantokusta.pt", "wikidata.org",
+  // Comparadores de preços: mostram o preço de outra loja (e muitas vezes de outra colheita).
+  "radar.wine",
 ];
 export const eLoja = (url: string): boolean => {
   let h = "";

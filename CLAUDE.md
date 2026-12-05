@@ -17,7 +17,7 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 | `supabase/functions/rotulo/` | Edge Function (Deno): `index.ts` (HTTP + motores), `precos.ts` (filtros/médias, lógica pura), `lojas.ts` (ler preço/stock/moeda de páginas de lojas, corresponder nome, lógica pura). |
 
 ### Base de dados
-- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5. Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
+- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5, `colheitas_fontes`/`colheitas_em` (ofertas de outras colheitas do mesmo vinho). Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
 - `aberturas`: garrafas abertas (data, nota de prova).
 - `precos_hist`: um ponto por pesquisa com resultado; escrito por trigger `registar_preco` (só quando `precos_em` avança). RLS só select.
 - Storage: bucket privado `rotulos`, caminho `<user_id>/<vinho_id>.jpg`, URLs assinadas.
@@ -27,6 +27,7 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 Ações (`acao`):
 - `identificar`: lê o rótulo (Gemini → Claude → Grok, o primeiro com chave; se falhar passa ao seguinte, devolve `falharam`). Limpa a firma do produtor (`limparProdutor`).
 - `precos` (motor `google`): SerpApi/Serper → até 15 resultados → lê as 10 primeiras páginas de produto (JSON-LD, meta, microdata). Só EUR (moeda da página, senão domínio/símbolos), mesma colheita e formato, uma por loja, aberrantes fora (≥4 preços, 2,5× mediana). Esgotado conta, marcado. Correspondência de nome em `confere()` (inclui caso "a página só tem palavras nossas", ex.: "Legado Tinto 2015").
+- `colheitas`: pesquisa Google sem colheita → ofertas com o ano lido em cada página (`porColheita` em precos.ts agrupa). Alimenta "Vender e recomprar".
 - `janela`: estima beber de/até (IA sem pesquisa, limites de bom senso).
 - `harmonizar`: escolhe até 3 garrafas da garrafeira para um prato (só ids existentes).
 - Cron (`x-cron-token`): `atualizar()`.
@@ -39,6 +40,8 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Inventário para o seguro (vista de impressão → PDF, ícone PDF), com filtros próprios (`U.invf`).
 - Menu de baixo no telemóvel (≤760px): Garrafeira, Beber, ＋ (câmara), Inventário, Conta (sem preço, janelas em falta, exportar, tema, palavra-passe, sair).
 - Tema automático/claro/escuro em `localStorage` (`garrafeira-tema`); o inventário é sempre claro.
+- "Vender e recomprar" (cartão `troca`): preço de mercado da colheita × % que um particular recebe ao vender (chips 40–80%, `localStorage` `garrafeira-venda`, 60% por defeito) − mediana da colheita mais recente à venda. Outras colheitas vêm de `colheitas_fontes` + ofertas que a pesquisa normal rejeitou por "colheita AAAA" (`outrasColheitas`).
+- Lotes (`lote()`): "Atualizar preços com +30 dias" (menu Conta) e "Procurar colheitas recentes" (vista troca), até 10 vinhos de cada vez, sequencial, com Parar e resumo. Ficha: link "Ver no Wine-Searcher" e "Outras colheitas à venda".
 - Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
 
 ## Como trabalhar aqui
@@ -53,6 +56,6 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Gemini: ativar faturação se quiser voltar a comparar preços com IA.
 - Ativar "leaked password protection" na Auth (aviso de segurança, baixo risco).
 - O plano gratuito da Supabase pausa projetos inativos ~1 semana; não está garantido que o cron evite isso.
-- Rever as janelas de consumo sugeridas (28 garrafas "prontas" parece muito).
-- radar.wine apareceu como "loja" no Borges Encruzado — confirmar se é guia e, se for, juntar a `NAO_LOJAS`.
-- Ideias faladas e não feitas: botão "Ver no Wine-Searcher" na ficha; "Pesquisar preços de todos" com limite e resumo.
+- Janelas revistas (dez. 2026): as 28 "prontas" batem certo — a garrafeira é sobretudo tintos de 2011–2019. Não mudou nada.
+- radar.wine é um comparador de preços: está em `NAO_LOJAS`. Ofertas sem colheita na página continuam a contar (foi assim que o radar.wine entrou no Cem Reis Reserva 2014) — ponderar exigir colheita quando o vinho a tem.
+- "Cem Reis Reserva" e "Cem Reis Syrah Reserva" parecem o mesmo vinho com nomes diferentes nas fichas.

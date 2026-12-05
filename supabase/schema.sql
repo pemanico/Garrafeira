@@ -148,3 +148,8 @@ grant execute on function public.cron_token_ok(text) to service_role;
 
 -- Janela de consumo sugerida por IA: explicação da estimativa (vazio = definida à mão).
 alter table public.vinhos add column if not exists janela_auto text;
+
+-- Outras colheitas do mesmo vinho (ação "colheitas" da função): ofertas e data da pesquisa.
+-- Usadas na vista "Vender e recomprar" e em "Outras colheitas à venda" na ficha.
+alter table public.vinhos add column if not exists colheitas_fontes jsonb not null default '[]'::jsonb;
+alter table public.vinhos add column if not exists colheitas_em timestamptz;

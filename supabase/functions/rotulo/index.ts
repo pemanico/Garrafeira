@@ -13,7 +13,7 @@
 //   MODELO_GROK         (por omissão grok-4.7)
 //   ORIGENS             origens permitidas no CORS, separadas por vírgula
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { extrairJSON, juntar, resumir, type Oferta } from "./precos.ts";
+import { extrairJSON, juntar, porColheita, resumir, type Oferta } from "./precos.ts";
 import { confere, eLoja, lerPagina, anosNoTexto, formatoNoTexto, limparProdutor, moedaProvavel } from "./lojas.ts";
 
 const MODELO_CLAUDE = Deno.env.get("MODELO_CLAUDE") || Deno.env.get("MODELO") || "claude-sonnet-5-5";
@@ -576,6 +576,18 @@ Deno.serve(async (req) => {
       const t0 = Date.now();
       const out = await precos(v, escolher(b.motor, true));
       console.log(JSON.stringify({ acao: "precos", ms: Date.now() - t0, n: out.n, motores: Object.fromEntries(Object.entries(out.motores).map(([k, x]: [string, any]) => [k, { n: x.n, ms: x.ms, ofertas: x.ofertas.length, erro: x.erro || undefined, excl: x.ofertas.filter((o: any) => !o.incluido).map((o: any) => o.loja + ": " + o.motivo) }])) }));
+      return json(req, out);
+    }
+    if (b.acao === "colheitas") {
+      // Preços do mesmo vinho noutras colheitas (para comparar a garrafa que temos com a colheita à venda agora).
+      const v = b.vinho || {};
+      if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
+      if (v.produtor) v.produtor = limparProdutor(String(v.produtor));
+      const t0 = Date.now();
+      const r = await precosGoogle({ ...v, ano: null });
+      const ofertas = r.ofertas.map((o) => ({ loja: o.loja, url: o.url, preco: o.preco, moeda: o.moeda, ano: o.ano ?? null, formato: o.formato ?? null, esgotado: o.esgotado || undefined, incluido: o.incluido !== false, motivo: o.motivo }));
+      const out = { ofertas, anos: porColheita(ofertas, String(v.formato || "75cl")), notas: r.notas, pesquisado_em: new Date().toISOString() };
+      console.log(JSON.stringify({ acao: "colheitas", ms: Date.now() - t0, anos: out.anos.map((a) => a.ano + ":" + a.med + "(" + a.n + ")") }));
       return json(req, out);
     }
     return json(req, { erro: "Ação desconhecida." }, 400);

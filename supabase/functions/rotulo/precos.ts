@@ -154,3 +154,25 @@ export function extrairJSON(txt: string): any {
   if (a < 0 || b <= a) throw new Error("resposta sem JSON");
   return JSON.parse(txt.slice(a, b + 1));
 }
+
+/**
+ * Agrupa ofertas por colheita: só preços em euros, colheita conhecida, formato compatível, uma por loja e colheita.
+ * Serve para comparar a colheita que temos com as que estão à venda.
+ */
+export function porColheita(ofertas: Oferta[], formato: string | null): { ano: number; min: number; med: number; max: number; n: number }[] {
+  const clAlvo = cl(formato || "75cl") ?? 75;
+  const por = new Map<number, Map<string, number>>();
+  for (const o of ofertas || []) {
+    if (o.incluido === false) continue;
+    const p = num(o.preco), a = o.ano ? parseInt(String(o.ano)) : NaN, c = cl(o.formato);
+    if (p == null || p <= 0 || !Number.isFinite(a) || (o.moeda || "EUR").toUpperCase() !== "EUR" || (c && c !== clAlvo)) continue;
+    const h = host(o.dominio || o.url || "") || o.loja;
+    if (!por.has(a)) por.set(a, new Map());
+    const m = por.get(a)!;
+    if (!m.has(h) || p < m.get(h)!) m.set(h, p);
+  }
+  return [...por.entries()].map(([ano, m]) => {
+    const ps = [...m.values()];
+    return { ano, min: r2(Math.min(...ps)), med: r2(mediana(ps)), max: r2(Math.max(...ps)), n: ps.length };
+  }).sort((a, b) => b.ano - a.ano);
+}
