@@ -55,6 +55,7 @@ button.ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
 button.danger{background:transparent;color:var(--warn);border-color:var(--warn)}
 :focus-visible{outline:3px solid var(--rose);outline-offset:2px}
 .list{display:grid;gap:10px;padding-bottom:60px}
+.sec+.list,.sec+.note+.list,.prods .list,.vhead~.list{padding-bottom:6px}
 .wine{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:4px 16px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;cursor:pointer;text-align:left;color:var(--ink);font-weight:400}
 .wine:hover{border-color:var(--wine)}
 .wine .dot{width:14px;height:14px;border-radius:50%;margin-top:6px}
@@ -151,6 +152,27 @@ body.inv-on{background:#fff;color-scheme:light}
 .inv .pdf{position:relative;width:46px;height:46px;min-height:46px;padding:0;border-radius:10px;border:1px solid #d9c3ca;background:#fff;color:#5b1530;display:grid;place-items:center}
 .inv .pdf svg{width:30px;height:30px}.inv .pdf span{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font:700 8px/1 system-ui,sans-serif;background:#5b1530;color:#fff;padding:2px 3px;border-radius:2px;letter-spacing:.02em}
 .inv .pdf[disabled]{opacity:.45}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:4px 0 8px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--panel);border:1px solid var(--rule);border-radius:16px;padding:14px;min-height:118px;color:var(--ink);font:inherit;line-height:1.3;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.tile:active{transform:scale(.98)}.tile:hover{box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.tile .ti{font-size:24px;line-height:1}.tile b{font-size:16px}.tile span{font-size:13px;color:var(--mute)}.tile em{font-style:normal}
+.tile.destaque{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;gap:12px;background:var(--wine);color:#fff;border-color:transparent}.tile.destaque span{color:#f3dbe2}.tile.destaque b{margin-right:auto}
+.todos{text-align:center;margin:6px 0 18px}.todos button{min-height:40px}
+.vhead{display:flex;align-items:center;gap:10px;margin:2px 0 12px;scroll-margin-top:10px}.vhead h2{margin:0;font-size:22px}.vhead .note{margin:2px 0 0}.vhead>button{min-height:40px;width:40px;padding:0;font-size:22px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.sec span{font-size:12px;color:var(--mute);font-weight:400}
+.mau{color:var(--rose)}.bom{color:#2e7d4f}.guarda{color:var(--mute)}
+.wine.so .wl{min-width:0}.wx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
+.jbar{position:relative;display:inline-block;width:90px;height:6px;border-radius:3px;background:linear-gradient(90deg,#c9e5d3,#2e7d4f 70%,var(--rose))}.jbar i{position:absolute;top:-3px;width:3px;height:12px;background:var(--ink);border-radius:2px;transform:translateX(-50%)}
+.hist-anos{display:flex;align-items:flex-end;gap:4px;height:120px;padding:6px 0 0;overflow-x:auto;margin-bottom:6px}
+.hist-anos button{flex:1 0 28px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:none;border:0;padding:0;color:var(--mute);font:500 11px inherit;cursor:pointer}
+.hist-anos i{display:block;width:70%;background:var(--wine);border-radius:4px 4px 0 0;opacity:.75}.hist-anos button[aria-pressed=true] i{opacity:1;outline:2px solid var(--ink)}.hist-anos span{margin-top:4px}
+.prods .prod{border:1px solid var(--rule);border-radius:12px;background:var(--panel);margin-bottom:8px;overflow:hidden}
+.prods .ph{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;background:none;border:0;padding:12px 14px;color:var(--ink);font:inherit;cursor:pointer}
+.prods .ph span{grid-column:1;font-size:13px;color:var(--mute)}.prods .ph i{grid-column:2;grid-row:1/span 2;align-self:center;font-style:normal;font-size:20px;color:var(--mute)}.prods .prod.ab .list{padding:0 8px 8px}
+.chips.wrapc{flex-wrap:wrap;overflow:visible;margin-bottom:10px}.chip small{opacity:.7}
+.est{color:#c8932b;letter-spacing:1px}.est span{color:var(--rule)}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin:0 0 10px}.seg button{background:var(--panel);border:0;padding:8px 12px;min-height:38px;color:var(--ink);font:500 13px inherit}.seg button[aria-pressed=true]{background:var(--wine);color:#fff}
+.vbar{display:inline-block;width:110px;height:6px;border-radius:3px;background:var(--rule);overflow:hidden}.vbar i{display:block;height:100%;background:var(--wine)}.vv{font-size:15px}
 </style>
 </head>
 <body>
@@ -308,9 +330,9 @@ function mudarTema(){
 }
 const ICTEMA={auto:'◐',light:'☀',dark:'☾'};
 /* ---------- Que garrafa abrir para esta refeição ---------- */
-function vHarm(){
+function vHarm(forcar){
   if(!CLOUD||!sess)return '';
-  const h=U.harm||{},aberto=U.harmOpen!==undefined?U.harmOpen:(U.jan==='now'||h.res||h.busy||h.erro);
+  const h=U.harm||{},aberto=forcar||(U.harmOpen!==undefined?U.harmOpen:(h.res||h.busy||h.erro));
   let corpo='';
   if(h.busy)corpo='<p class="note" role="status">A escolher na tua garrafeira…</p>';
   else if(h.erro)corpo='<p class="note" role="alert">'+esc(h.erro)+'</p>';
@@ -344,7 +366,7 @@ const ICON={
 };
 function vNav(){
   if(!CLOUD||!sess||U.inv)return '';
-  const emLista=!U.jan&&!U.sp&&!U.menu,beber=U.jan==='now'&&!U.menu;
+  const emLista=!U.vista&&!U.sp&&!U.menu,beber=U.vista==='urgencia'&&!U.menu;
   const b=(act,ic,txt,cur,cls)=>'<button type="button" data-act="'+act+'"'+(cls?' class="'+cls+'"':'')+' aria-label="'+txt+'"'+(cur?' aria-current="true"':'')+'>'+ICON[ic]+(cls?'':'<span>'+txt+'</span>')+'</button>';
   return (U.menu?'<div class="menu" role="menu"><div class="who">'+esc(sess.user.email)+'</div><button role="menuitem" data-act="nav-semprec">Sem preço</button>'+(semJanela().length?'<button role="menuitem" data-act="sugjanelas">Sugerir janelas em falta ('+semJanela().length+')</button>':'')+'<button role="menuitem" data-act="nav-export">Exportar / importar</button><button role="menuitem" data-act="tema">'+ICTEMA[temaAtual()]+' Tema: '+TEMAS[temaAtual()]+'</button><button role="menuitem" data-act="mudarpw">Mudar palavra-passe</button><button role="menuitem" data-act="sair">Sair</button></div>':'')+
     '<nav class="nav" aria-label="Menu">'+b('nav-lista','lista','Garrafeira',emLista)+b('nav-beber','beber','Beber',beber)+b('nav-add','mais','Adicionar vinho',false,'add')+b('inventario','doc','Inventário',false)+b('nav-conta','conta','Conta',!!U.menu)+'</nav>';
@@ -399,16 +421,101 @@ function vList(){
   return vNovaPw()+mig+vList2();
 }
 function vList2(){
-  const l=filtrados(),hasEx=S.vinhos.some(v=>v.ex);
-  const items=l.map(v=>'<button class="wine so" data-open="'+v.id+'"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3><span class="qty"><b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span></span></button>').join('');
-  return '<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar"><select id="ord" aria-label="Ordenar" style="width:auto"><option value="janela">Ordenar: urgência de beber</option><option value="ano">Colheita</option><option value="nome">Produtor</option><option value="valor">Valor (mercado)</option><option value="nota">Pontuação</option></select><button data-act="novo">Adicionar vinho</button></div>'+
-  vHarm()+((U.tipo||U.jan||U.sp)?'<p class="filtro">A mostrar: <b>'+esc([U.tipo&&nomeTipo(U.tipo),U.jan&&({now:'Beber agora',past:'Passou da janela',keep:'A guardar',zero:'Já bebidos'})[U.jan],U.sp&&'Sem preço'].filter(Boolean).join(' · '))+'</b> <button class="ghost" data-act="limparfiltros">Ver todos</button></p>':'')+
+  const hasEx=S.vinhos.some(v=>v.ex),filtro=U.tipo||U.jan||U.sp,q=U.q.trim();
+  const topo='<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar"><button data-act="novo">Adicionar vinho</button></div>';
+  let corpo;
+  if(q||filtro||U.vista==='todos'){
+    const l=filtrados();
+    corpo=(U.vista==='todos'&&!q&&!filtro?cabV('Todos os vinhos',l.length+' em stock'):'')+
+      (filtro?'<p class="filtro">A mostrar: <b>'+esc([U.tipo&&nomeTipo(U.tipo),U.jan&&({now:'Beber agora',past:'Passou da janela',keep:'A guardar',zero:'Já bebidos'})[U.jan],U.sp&&'Sem preço'].filter(Boolean).join(' · '))+'</b> <button class="ghost" data-act="limparfiltros">Limpar</button></p>':'')+
+      (q&&!l.length?'<div class="empty">Nada encontrado para "'+esc(q)+'".</div>':'')+'<div class="list">'+l.map(v=>linha(v)).join('')+'</div>';
+  }else if(U.vista)corpo=(VISTAS[U.vista]||VISTAS.urgencia)();
+  else corpo=vInicio();
+  return topo+corpo+
   (U.jlote?'<p class="note" role="status">A sugerir janelas de consumo… '+U.jlote.feitos+'/'+U.jlote.total+' <button class="ghost" data-act="pararjanelas" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.aviso?'<p class="note" role="status">'+esc(U.aviso)+' <button class="ghost" data-act="okaviso" style="min-height:32px;padding:2px 10px">OK</button></p>':'')+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
-  '<div class="list">'+(items||'<div class="empty">'+(S.vinhos.length?'Nenhum vinho corresponde aos filtros.':'A garrafeira está vazia. Adiciona o primeiro vinho.')+'</div>')+'</div>'+
   '<details class="note" style="padding-bottom:40px"><summary>Exportar / importar</summary><p>Copia o CSV para Excel, ou guarda o JSON como cópia de segurança.</p><div class="acts">'+(CLOUD&&sess?'<button data-act="inventario">Inventário para o seguro (PDF)</button>'+(semJanela().length?'<button class="ghost" data-act="sugjanelas">Sugerir janelas em falta ('+semJanela().length+')</button>':''):'')+'<button class="ghost" data-act="csv">Copiar CSV</button><button class="ghost" data-act="json">Copiar JSON</button></div><p id="cpmsg"></p><textarea id="imp" placeholder="Cola aqui um JSON exportado para importar"></textarea><div class="acts"><button class="ghost" data-act="imp">Importar JSON</button></div></details></div>';
 }
-function f(k,l,t,extra){const v=U.draft[k];return '<label'+(extra?' class="'+extra+'"':'')+'>'+l+'<input data-d="'+k+'" '+(t?'type="'+t+'" inputmode="'+(t==='number'?'decimal':'text')+'"':'')+' value="'+esc(v)+'"></label>'}
+const irVista=()=>{const h=document.querySelector('.vhead');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})};
+/* ---------- Página inicial: acessos rápidos ---------- */
+const nGar=l=>l.reduce((s,v)=>s+(+v.qtd||0),0);
+const plural=(n,a,b)=>n+' '+(n===1?a:b);
+function linha(v,extra,dir){
+  return '<button class="wine so" data-open="'+v.id+'"><span class="wl"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3>'+(extra?'<span class="wx">'+extra+'</span>':'')+'</span><span class="qty">'+(dir!==undefined?dir:'<b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span>')+'</span></button>';
+}
+function cabV(t,sub){return '<div class="vhead"><button class="ghost" data-act="inicio" aria-label="Voltar ao início">‹</button><div><h2>'+t+'</h2>'+(sub?'<p class="note">'+sub+'</p>':'')+'</div></div>'}
+function vInicio(){
+  const a=ativos();
+  if(!S.vinhos.length)return '<div class="empty">A garrafeira está vazia. Toca em ＋ para fotografar o primeiro rótulo.</div>';
+  const cont=k=>nGar(a.filter(v=>janela(v)[0]===k));
+  const anos=a.map(v=>+v.ano).filter(Boolean),prods=new Set(a.map(v=>(v.produtor||'').trim().toLowerCase()).filter(Boolean));
+  const comNota=a.filter(v=>+v.nota>0),media=comNota.length?comNota.reduce((s,v)=>s+ +v.nota,0)/comNota.length:0;
+  const top=a.slice().sort((x,y)=>valorUnit(y)*y.qtd-valorUnit(x)*x.qtd)[0];
+  const e=evolucao(a,30);
+  const T=(id,ic,t,sub,cls)=>'<button class="tile'+(cls?' '+cls:'')+'" data-vista="'+id+'"><span class="ti">'+ic+'</span><b>'+t+'</b><span>'+sub+'</span></button>';
+  return '<div class="tiles">'+
+    T('abrir','🍽','Que garrafa abrir?','Diz o prato e eu escolho','destaque')+
+    T('urgencia','⏳','Urgência de beber',(cont('past')?'<em class="mau">'+plural(cont('past'),'passou','passaram')+'</em> · ':'')+plural(cont('now'),'pronta','prontas')+(semJanela().length?' · '+semJanela().length+' sem janela':''))+
+    T('colheita','📅','Colheita',anos.length?Math.min(...anos)+'–'+Math.max(...anos)+' · '+plural(new Set(anos).size,'colheita','colheitas'):'sem colheitas')+
+    T('produtor','🏷','Produtor',plural(prods.size,'produtor','produtores'))+
+    T('pontuacao','★','Pontuação',comNota.length?'média '+media.toFixed(1).replace('.',',')+' ★ · '+comNota.length+' com nota':'ainda sem notas')+
+    T('valor','€','Valor de mercado',eur(valorMercado(a).total)+(e&&Math.abs(e.pct)>=0.5?' · '+(e.pct>0?'▲':'▼')+Math.abs(e.pct).toFixed(1).replace('.',',')+'%':'')+(top&&valorUnit(top)?'<br>topo: '+titulo(top):''))+
+  '</div><p class="todos"><button class="ghost" data-vista="todos">Ver todos os vinhos ('+a.length+')</button></p>';
+}
+const VISTAS={
+  abrir(){
+    const prontas=ativos().filter(v=>['now','past'].includes(janela(v)[0])).sort((x,y)=>(+x.ate||9999)-(+y.ate||9999)).slice(0,5);
+    return cabV('Que garrafa abrir?','Escreve o que vais comer: a escolha é só entre as garrafas que tens.')+vHarm(true)+
+      (prontas.length?'<h3 class="sec">Prontas a beber (as que acabam primeiro)</h3><div class="list">'+prontas.map(v=>linha(v,esc(janela(v)[1]))).join('')+'</div>':'');
+  },
+  urgencia(){
+    const a=ativos(),g={past:[],now:[],keep:[],'':[]};a.forEach(v=>g[janela(v)[0]].push(v));
+    g.past.sort((x,y)=>(+x.ate||0)-(+y.ate||0));g.now.sort((x,y)=>(+x.ate||9999)-(+y.ate||9999));g.keep.sort((x,y)=>(+x.de||0)-(+y.de||0));
+    const barra=v=>{const de=+v.de||+v.ano||Y,ate=+v.ate||de+10,t=Math.max(0,Math.min(1,(Y-de)/Math.max(1,ate-de)));
+      return '<span class="jbar" title="'+de+'–'+ate+'"><i style="left:'+(t*100).toFixed(0)+'%"></i></span><small>'+de+' — '+ate+'</small>'};
+    const falta=v=>{const k=janela(v)[0];return k==='past'?'passou em '+v.ate:k==='now'?(v.ate?(v.ate-Y<=0?'último ano':'faltam '+plural(v.ate-Y,'ano','anos')):'pronto'):'a partir de '+v.de};
+    const sec=(k,t,cls)=>g[k].length?'<h3 class="sec '+cls+'">'+t+' <span>'+plural(nGar(g[k]),'garrafa','garrafas')+'</span></h3><div class="list">'+g[k].map(v=>linha(v,'<span class="'+cls+'">'+esc(falta(v))+'</span> '+barra(v))).join('')+'</div>':'';
+    return cabV('Urgência de beber','Ordem: primeiro o que já passou, depois o que acaba mais cedo.')+
+      (!g.past.length&&!g.now.length&&!g.keep.length?'<p class="note">Nenhum vinho tem janela de consumo.</p>':'')+
+      sec('past','Passou da janela','mau')+sec('now','Beber agora','bom')+sec('keep','A guardar','guarda')+
+      (g[''].length?'<h3 class="sec">Sem janela <span>'+plural(g[''].length,'vinho','vinhos')+'</span></h3><p class="note">Sem datas não sei a urgência destes. <button class="ghost" data-act="sugjanelas" style="min-height:34px;padding:4px 12px">✨ Sugerir janelas</button></p><div class="list">'+g[''].map(v=>linha(v)).join('')+'</div>':'');
+  },
+  colheita(){
+    const a=ativos(),por={};a.forEach(v=>{const k=+v.ano||'NV';(por[k]=por[k]||[]).push(v)});
+    const ks=Object.keys(por).sort((x,y)=>(x==='NV')-(y==='NV')||x-y),max=Math.max(1,...ks.map(k=>nGar(por[k])));
+    const sel=U.sel&&por[U.sel]?String(U.sel):'';
+    const hist='<div class="hist-anos" role="group" aria-label="Garrafas por colheita">'+ks.map(k=>'<button data-sel="'+k+'" aria-pressed="'+(sel===String(k))+'" title="'+k+': '+plural(nGar(por[k]),'garrafa','garrafas')+'"><i style="height:'+(8+92*nGar(por[k])/max).toFixed(0)+'%"></i><span>'+(k==='NV'?'NV':"'"+String(k).slice(2))+'</span></button>').join('')+'</div>';
+    const mostrar=sel?[sel]:ks.slice().reverse();
+    return cabV('Colheita',sel?'Colheita '+sel+' · toca de novo para ver todas':'Toca numa barra para ver só essa colheita')+hist+
+      mostrar.map(k=>'<h3 class="sec">'+k+' <span>'+plural(nGar(por[k]),'garrafa','garrafas')+'</span></h3><div class="list">'+por[k].sort((x,y)=>(x.produtor||'').localeCompare(y.produtor||'','pt')).map(v=>linha(v,esc([v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · ')))).join('')+'</div>').join('');
+  },
+  produtor(){
+    const a=ativos(),por={};a.forEach(v=>{const k=(v.produtor||'Sem produtor').trim();(por[k]=por[k]||[]).push(v)});
+    const ks=Object.keys(por).sort((x,y)=>nGar(por[y])-nGar(por[x])||x.localeCompare(y,'pt'));
+    return cabV('Produtor',plural(ks.length,'produtor','produtores')+' · toca para abrir')+'<div class="prods">'+ks.map(k=>{const l=por[k],ab=U.sel===k,val=l.reduce((s,v)=>s+valorUnit(v)*v.qtd,0);
+      return '<div class="prod'+(ab?' ab':'')+'"><button class="ph" data-sel="'+esc(k)+'" aria-expanded="'+ab+'"><b>'+esc(k)+'</b><span>'+plural(nGar(l),'garrafa','garrafas')+(l.length>1?' · '+l.length+' vinhos':'')+(val?' · '+eur(val):'')+'</span><i>'+(ab?'−':'+')+'</i></button>'+
+        (ab?'<div class="list">'+l.sort((x,y)=>(+x.ano||0)-(+y.ano||0)).map(v=>linha(v,esc(janela(v)[1]))).join('')+'</div>':'')+'</div>'}).join('')+'</div>';
+  },
+  pontuacao(){
+    const a=ativos(),sel=U.sel===undefined||U.sel===null||U.sel===''?'todas':String(U.sel);
+    const n=k=>a.filter(v=>k==='0'?!(+v.nota>0):+v.nota===+k).length;
+    const chips=[['todas','Todas',a.length],['5','★★★★★',n('5')],['4','★★★★',n('4')],['3','★★★',n('3')],['2','★★ ou menos',n('2')+n('1')],['0','Sem nota',n('0')]].filter(c=>c[0]==='todas'||c[2])
+      .map(([k,t,c])=>'<button class="chip" data-sel="'+k+'" aria-pressed="'+(sel===k)+'">'+t+' <small>'+c+'</small></button>').join('');
+    const l=a.filter(v=>sel==='todas'||(sel==='0'?!(+v.nota>0):sel==='2'?(+v.nota>0&&+v.nota<=2):+v.nota===+sel)).sort((x,y)=>(+y.nota||0)-(+x.nota||0)||valorUnit(y)-valorUnit(x));
+    const est=v=>+v.nota>0?'<span class="est">'+'★'.repeat(+v.nota)+'<span>'+'★'.repeat(5-v.nota)+'</span></span>':'<span class="note">sem nota</span>';
+    return cabV('Pontuação','A tua nota, de 1 a 5 estrelas. Dá-a na ficha de cada vinho.')+'<div class="chips wrapc">'+chips+'</div><div class="list">'+l.map(v=>linha(v,est(v))).join('')+'</div>';
+  },
+  valor(){
+    const a=ativos(),modo=U.vmodo||'total',vm=valorMercado(a);
+    const val=v=>modo==='total'?valorUnit(v)*v.qtd:valorUnit(v);
+    const l=a.filter(v=>valorUnit(v)).sort((x,y)=>val(y)-val(x)),max=Math.max(1,...l.map(val)),sem=a.length-l.length;
+    const varp=v=>{const h=(HIST[v.id]||[]).filter(x=>x.med>0);if(h.length<2)return '';const pc=(h[h.length-1].med/h[0].med-1)*100;return Math.abs(pc)<0.5?'':' <span class="'+(pc>0?'bom':'mau')+'">'+(pc>0?'▲':'▼')+Math.abs(pc).toFixed(0)+'%</span>'};
+    return cabV('Valor de mercado',eur(vm.total)+' no total · '+vm.comMercado+' de '+a.length+' com preço de mercado')+
+      '<div class="seg" role="group"><button data-vmodo="total" aria-pressed="'+(modo==='total')+'">Total (× garrafas)</button><button data-vmodo="unit" aria-pressed="'+(modo==='unit')+'">Por garrafa</button></div>'+
+      '<div class="list">'+l.map(v=>linha(v,'<span class="vbar"><i style="width:'+(100*val(v)/max).toFixed(1)+'%"></i></span>'+(temMercado(v)?'mercado':'preço pago')+varp(v),'<b class="vv">'+eur(val(v))+'</b><span class="sub">'+(modo==='total'?esc(v.qtd)+' × '+eur(valorUnit(v)):'por garrafa')+'</span>')).join('')+'</div>'+
+      (sem?'<p class="note">'+plural(sem,'vinho sem preço','vinhos sem preço')+' (não entram). <button class="ghost" data-act="nav-semprec" style="min-height:34px;padding:4px 12px">Ver</button></p>':'');
+  }
+};function f(k,l,t,extra){const v=U.draft[k];return '<label'+(extra?' class="'+extra+'"':'')+'>'+l+'<input data-d="'+k+'" '+(t?'type="'+t+'" inputmode="'+(t==='number'?'decimal':'text')+'"':'')+' value="'+esc(v)+'"></label>'}
 function vSheet(){
   if(!U.draft)return '<div class="sheet" hidden></div>';
   const d=U.draft,novo=!S.vinhos.some(v=>v.id===d.id);
@@ -586,15 +693,18 @@ root.addEventListener('click',async e=>{
   if(d.act==='fechar'&&t.classList.contains('sheet')&&e.target!==t)return;
   if(d.open)return openW(d.open);
   if(d.tipo!==undefined){U.tipo=d.tipo;return render()}
+  if(d.vista!==undefined){U.vista=d.vista;U.sel=null;U.q='';render();irVista();return}
+  if(d.sel!==undefined){U.sel=String(U.sel)===d.sel?null:d.sel;return render()}
+  if(d.vmodo!==undefined){U.vmodo=d.vmodo;return render()}
   if(d.itipo!==undefined){U.invf.tipo=d.itipo;return render()}
   if(d.ijan!==undefined){U.invf.jan=d.ijan;return render()}
   if(d.jan!==undefined){U.jan=d.jan;return render()}
   if(d.star){U.draft.nota=U.draft.nota===+d.star?0:+d.star;return render()}
   const a=d.act;
   if(a&&!['nav-conta','tema'].includes(a)&&U.menu){U.menu=false}
-  if(a==='nav-lista'){U.jan='';U.sp=false;U.tipo='';U.q='';render();scrollTo({top:0,behavior:'smooth'});return}
-  if(a==='nav-beber'){U.jan='now';U.harmOpen=true;U.sp=false;render();const l=document.querySelector('.list,.wine');if(l)l.scrollIntoView({behavior:'smooth',block:'start'});return}
-  if(a==='nav-semprec'){U.sp=true;U.jan='';render();const l=document.querySelector('.wine');if(l)l.scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(a==='nav-lista'||a==='inicio'){U.jan='';U.sp=false;U.tipo='';U.q='';U.vista=null;U.sel=null;render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='nav-beber'){U.jan='';U.sp=false;U.q='';U.vista='urgencia';U.sel=null;render();irVista();return}
+  if(a==='nav-semprec'){U.sp=true;U.jan='';U.vista='todos';render();irVista();return}
   if(a==='nav-export'){render();const d=[...document.querySelectorAll('details')].find(x=>/Exportar/.test(x.textContent));if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}return}
   if(a==='tema'){mudarTema();return}
   if(a==='harmonizar'){sugerirGarrafa();return}
@@ -608,7 +718,7 @@ root.addEventListener('click',async e=>{
   if(a==='inventario'){abrirInventario();return}
   if(a==='fecharinv'){U.inv=null;return render()}
   if(a==='imprimir'){window.print();return}
-  if(a==='limparfiltros'){U.tipo='';U.jan='';U.sp=false;return render()}
+  if(a==='limparfiltros'){U.tipo='';U.jan='';U.sp=false;U.vista=null;return render()}
   if(a==='isp'){U.invf.sp=!U.invf.sp;return render()}
   if(a==='semprec'){U.sp=!U.sp;return render()}
   if(a==='novo'){U.dup=null;U.dupOk=false;U.draft=W({});U.del=false;U.beber=null;U.ia=null;return render()}
