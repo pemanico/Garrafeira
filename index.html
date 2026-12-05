@@ -145,6 +145,8 @@ body.inv-on{background:#fff;color-scheme:light}
 .hrow{display:flex;gap:8px;margin:10px 0}.hrow input{flex:1;min-width:0}
 .sug{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;margin:0 0 8px;color:var(--ink);font:inherit;line-height:1.4}
 .sug .n1{font-weight:700;color:var(--wine)}.sug .qtd{color:var(--mute);font-size:13px;white-space:nowrap}
+.filtro{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:var(--mute)}.filtro b{color:var(--ink)}.filtro button{min-height:34px;padding:4px 12px}
+.invf{margin:6px 0 10px}.invf .chips{margin:0 0 6px;flex-wrap:wrap;overflow:visible}.inv .chip{color:#111;background:#fff;border-color:#ccc}.inv .chip[aria-pressed=true]{background:#5b1530;color:#fff;border-color:#5b1530}
 </style>
 </head>
 <body>
@@ -258,6 +260,8 @@ function vHist(d){
     '<ul class="note">'+l.slice(-6).reverse().map(h=>'<li>'+dataPT(h.em)+' — '+eur2(h.med)+(h.n?' ('+h.n+' loja'+(h.n>1?'s':'')+')':'')+(h.auto?' · automática':'')+'</li>').join('')+'</ul></div>';
 }
 /* ---------- Inventário para o seguro (vista de impressão → PDF) ---------- */
+U.invf={tipo:'',jan:'',sp:false};
+const NOMEJAN={now:'Beber agora',past:'Passou da janela',keep:'A guardar'};
 async function abrirInventario(){
   U.inv={fotos:{},pronto:false};render();
   const paths=ativos().map(v=>v.rotulo).filter(Boolean);
@@ -342,7 +346,11 @@ function vNav(){
     '<nav class="nav" aria-label="Menu">'+b('nav-lista','lista','Garrafeira',emLista)+b('nav-beber','beber','Beber',beber)+b('nav-add','mais','Adicionar vinho',false,'add')+b('inventario','doc','Inventário',false)+b('nav-conta','conta','Conta',!!U.menu)+'</nav>';
 }
 function vInventario(){
-  const l=ativos().slice().sort((a,b)=>valorUnit(b)*b.qtd-valorUnit(a)*a.qtd),vm=valorMercado(l),gar=l.reduce((s,v)=>s+(+v.qtd||0),0);
+  const F=U.invf,l=ativos().filter(v=>(!F.tipo||v.tipo===F.tipo)&&(!F.jan||janela(v)[0]===F.jan)&&(!F.sp||semPreco(v))).sort((a,b)=>valorUnit(b)*b.qtd-valorUnit(a)*a.qtd),vm=valorMercado(l),gar=l.reduce((s,v)=>s+(+v.qtd||0),0);
+  const usados=new Set(ativos().map(v=>v.tipo));
+  const filtros='<div class="noprint invf"><div class="chips">'+[['','Todos']].concat(TIPOS.filter(t=>usados.has(t[0])).map(t=>[t[0],t[1]])).map(([k,n])=>'<button class="chip" data-itipo="'+k+'" aria-pressed="'+(F.tipo===k)+'">'+n+'</button>').join('')+'</div>'+
+    '<div class="chips">'+[['','Qualquer janela']].concat(Object.entries(NOMEJAN)).map(([k,n])=>'<button class="chip" data-ijan="'+k+'" aria-pressed="'+(F.jan===k)+'">'+n+'</button>').join('')+'<button class="chip" data-act="isp" aria-pressed="'+!!F.sp+'">Sem preço</button></div></div>';
+  const desc=[F.tipo&&nomeTipo(F.tipo),F.jan&&NOMEJAN[F.jan],F.sp&&'sem preço'].filter(Boolean).join(' · ');
   const hoje=new Date().toLocaleDateString('pt-PT',{day:'numeric',month:'long',year:'numeric'});
   const linhas=l.map((v,i)=>{
     const m=temMercado(v),pu=valorUnit(v),inc=(v.pfontes||[]).filter(o=>o.incluido),f=inc.slice(0,3);
@@ -350,9 +358,9 @@ function vInventario(){
     return '<tr><td>'+(i+1)+'</td><td class="ft">'+(foto?'<img src="'+esc(foto)+'" alt="">':'')+'</td><td><b>'+titulo(v)+'</b><br>'+esc([v.ano||'NV',v.formato,v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · '))+'</td><td class="n" data-l="Garrafas">'+esc(v.qtd)+'</td><td class="n" data-l="Preço/garrafa">'+(pu?eur2(pu):'—')+'</td><td class="n" data-l="Total"><b>'+(pu?eur2(pu*v.qtd):'—')+'</b></td><td class="src">'+
       (m?'Mercado, '+dataPT(v.pem)+' — média de '+inc.length+' loja(s)'+(f.length?':<br>'+f.map(o=>esc(o.loja)+' '+eur2(o.preco)).join('<br>'):''):(+v.preco?'Preço de compra indicado':'Sem preço'))+'</td></tr>'}).join('');
   return '<div class="inv"><div class="noprint acts"><button data-act="imprimir"'+(U.inv.pronto?'':' disabled')+'>'+(U.inv.pronto?'Imprimir / guardar PDF':'A preparar fotos…')+'</button><button class="ghost" data-act="fecharinv">Voltar</button></div>'+
-    '<h1>Inventário da garrafeira</h1><p>'+esc(sess&&sess.user.email||'')+' · '+hoje+'</p>'+
+    filtros+'<h1>Inventário da garrafeira</h1><p>'+esc(sess&&sess.user.email||'')+' · '+hoje+(desc?' · <b>Só: '+esc(desc)+'</b>':'')+'</p>'+
     '<div class="invres"><div><b>'+eur2(vm.total)+'</b><span>valor total</span></div><div><b>'+gar+'</b><span>garrafas</span></div><div><b>'+l.length+'</b><span>vinhos</span></div></div>'+
-    '<table><thead><tr><th>#</th><th>Rótulo</th><th>Vinho</th><th class="n">Garrafas</th><th class="n">Preço/garrafa</th><th class="n">Total</th><th>Origem do preço</th></tr></thead><tbody>'+linhas+'</tbody>'+
+    (l.length?'':'<p class="note">Nenhum vinho com estes filtros.</p>')+'<table><thead><tr><th>#</th><th>Rótulo</th><th>Vinho</th><th class="n">Garrafas</th><th class="n">Preço/garrafa</th><th class="n">Total</th><th>Origem do preço</th></tr></thead><tbody>'+linhas+'</tbody>'+
     '<tfoot><tr><td colspan="3">Total</td><td class="n" data-l="Garrafas">'+gar+'</td><td class="vazio"></td><td class="n" data-l="Valor"><b>'+eur2(vm.total)+'</b></td><td class="vazio"></td></tr></tfoot></table>'+
     '<p class="note">Preço de mercado: média dos preços publicados em lojas online portuguesas para a mesma colheita e formato, lidos nas páginas das lojas na data indicada. '+(vm.semMercado?vm.semMercado+' vinho(s) sem preço de mercado: usado o preço de compra indicado'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum (não somado)':'')+'.':'')+'</p></div>';
 }
@@ -388,11 +396,9 @@ function vList(){
 }
 function vList2(){
   const l=filtrados(),hasEx=S.vinhos.some(v=>v.ex);
-  const chipsT=[['','Todos']].concat(TIPOS.map(t=>[t[0],t[1]])).map(([k,n])=>'<button class="chip" data-tipo="'+k+'" aria-pressed="'+(U.tipo===k)+'">'+n+'</button>').join('');
-  const chipsJ=[['','Qualquer janela'],['now','Beber agora'],['past','Passou da janela'],['keep','A guardar'],['zero','Já bebidos']].map(([k,n])=>'<button class="chip" data-jan="'+k+'" aria-pressed="'+(U.jan===k)+'">'+n+'</button>').join('');
   const items=l.map(v=>'<button class="wine so" data-open="'+v.id+'"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3><span class="qty"><b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span></span></button>').join('');
   return '<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar"><select id="ord" aria-label="Ordenar" style="width:auto"><option value="janela">Ordenar: urgência de beber</option><option value="ano">Colheita</option><option value="nome">Produtor</option><option value="valor">Valor (mercado)</option><option value="nota">Pontuação</option></select><button data-act="novo">Adicionar vinho</button></div>'+
-  vHarm()+'<div class="chips">'+chipsT+'</div><div class="chips" style="margin:6px 0 16px">'+chipsJ+(()=>{const n=S.vinhos.filter(v=>+v.qtd>0&&semPreco(v)).length;return n||U.sp?'<button class="chip" data-act="semprec" aria-pressed="'+!!U.sp+'">Sem preço ('+n+')</button>':''})()+'</div>'+
+  vHarm()+((U.tipo||U.jan||U.sp)?'<p class="filtro">A mostrar: <b>'+esc([U.tipo&&nomeTipo(U.tipo),U.jan&&({now:'Beber agora',past:'Passou da janela',keep:'A guardar',zero:'Já bebidos'})[U.jan],U.sp&&'Sem preço'].filter(Boolean).join(' · '))+'</b> <button class="ghost" data-act="limparfiltros">Ver todos</button></p>':'')+
   (U.jlote?'<p class="note" role="status">A sugerir janelas de consumo… '+U.jlote.feitos+'/'+U.jlote.total+' <button class="ghost" data-act="pararjanelas" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.aviso?'<p class="note" role="status">'+esc(U.aviso)+' <button class="ghost" data-act="okaviso" style="min-height:32px;padding:2px 10px">OK</button></p>':'')+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
   '<div class="list">'+(items||'<div class="empty">'+(S.vinhos.length?'Nenhum vinho corresponde aos filtros.':'A garrafeira está vazia. Adiciona o primeiro vinho.')+'</div>')+'</div>'+
@@ -576,6 +582,8 @@ root.addEventListener('click',async e=>{
   if(d.act==='fechar'&&t.classList.contains('sheet')&&e.target!==t)return;
   if(d.open)return openW(d.open);
   if(d.tipo!==undefined){U.tipo=d.tipo;return render()}
+  if(d.itipo!==undefined){U.invf.tipo=d.itipo;return render()}
+  if(d.ijan!==undefined){U.invf.jan=d.ijan;return render()}
   if(d.jan!==undefined){U.jan=d.jan;return render()}
   if(d.star){U.draft.nota=U.draft.nota===+d.star?0:+d.star;return render()}
   const a=d.act;
@@ -596,6 +604,8 @@ root.addEventListener('click',async e=>{
   if(a==='inventario'){abrirInventario();return}
   if(a==='fecharinv'){U.inv=null;return render()}
   if(a==='imprimir'){window.print();return}
+  if(a==='limparfiltros'){U.tipo='';U.jan='';U.sp=false;return render()}
+  if(a==='isp'){U.invf.sp=!U.invf.sp;return render()}
   if(a==='semprec'){U.sp=!U.sp;return render()}
   if(a==='novo'){U.dup=null;U.dupOk=false;U.draft=W({});U.del=false;U.beber=null;U.ia=null;return render()}
   if(a==='fechar'){U.draft=null;U.dup=null;U.dupOk=false;return render()}
