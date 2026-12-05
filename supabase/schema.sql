@@ -160,3 +160,21 @@ alter table public.vinhos add column if not exists preco_lanc numeric(10,2);
 alter table public.vinhos add column if not exists lanc_fonte text;
 alter table public.vinhos add column if not exists lanc_info text;
 alter table public.vinhos add column if not exists lanc_em timestamptz;
+
+-- Lista de vinhos para comprar (cartão "Para comprar" no início).
+create table if not exists public.compras (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  texto       text not null default '',
+  ano         int,
+  preco_alvo  numeric(10,2),
+  notas       text not null default '',
+  created_at  timestamptz not null default now()
+);
+create index if not exists compras_user on public.compras(user_id);
+alter table public.compras enable row level security;
+drop policy if exists "compras do próprio" on public.compras;
+create policy "compras do próprio" on public.compras
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));

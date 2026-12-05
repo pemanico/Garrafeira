@@ -163,6 +163,7 @@ body.inv-on{background:#fff;color-scheme:light}
 .sec{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.sec span{font-size:12px;color:var(--mute);font-weight:400}
 .drawer.rap{padding-bottom:0}.rap .fimbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--rule);z-index:2}
 .trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}.trio>div{display:flex;flex-direction:column;gap:6px}.trio>div span{font-size:13px;color:var(--mute)}.trio>div b{font-size:18px;padding:10px 0}
+.cmpf{display:grid;grid-template-columns:1fr auto;gap:10px;margin:6px 0 14px}.cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:default}.cmpb{display:flex;gap:6px;flex:none}.cmpb button{min-height:38px;padding:4px 12px}
 .qstep{display:flex;align-items:center;gap:12px;margin:0 0 14px}.qstep b{font-size:28px;min-width:2ch;text-align:center}.qstep button{min-width:52px;min-height:52px;font-size:24px;padding:0}.rapido{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px 12px}
 .mau{color:var(--rose)}.bom{color:#2e7d4f}.guarda{color:var(--mute)}
 .wine.so .wl{min-width:0}.wx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
@@ -220,7 +221,7 @@ const toRow=v=>({janela_auto:v.jauto||null,rotulo:v.rotulo||null,id:v.id,nome:v.
 const fromRow=r=>W({jauto:r.janela_auto||'',rotulo:r.rotulo||'',id:r.id,nome:r.nome||'',produtor:r.produtor||'',tipo:r.tipo,regiao:r.regiao||'',pais:r.pais||'',castas:r.castas||'',ano:r.ano??'',formato:r.formato||'75cl',qtd:r.qtd,local:r.localizacao||'',preco:r.preco==null?'':+r.preco,compra:r.compra||'',loja:r.loja||'',de:r.beber_de??'',ate:r.beber_ate??'',nota:r.nota||0,notas:r.notas||'',pmin:r.preco_min==null?'':+r.preco_min,pmax:r.preco_max==null?'':+r.preco_max,pmed:r.preco_medio==null?'':+r.preco_medio,pfontes:r.precos_fontes||[],pem:r.precos_em||'',pmot:r.precos_motores||{},cfontes:r.colheitas_fontes||[],cem:r.colheitas_em||'',plan:r.preco_lanc==null?'':+r.preco_lanc,plinfo:r.lanc_info||'',plfonte:r.lanc_fonte||'',log:(r.aberturas||[]).slice().sort((a,b)=>a.data.localeCompare(b.data)).map(a=>({id:a.id,t:'beber',d:a.data,q:1,txt:a.notas||''}))});
 const q=async p=>{const {error}=await p;if(error)throw error};
 async function cloud(fn){if(!CLOUD)return;saveMsg='A sincronizar…';render();try{await fn();saveMsg='Sincronizado'}catch(e){saveMsg='Erro ao sincronizar: '+(e.message||e)}render()}
-async function cloudLoad(){const {data,error}=await sb.from('vinhos').select('*,aberturas(*)').order('created_at');if(error){saveMsg='Erro ao carregar: '+error.message}else{S.vinhos=data.map(fromRow);saveMsg='Sincronizado'}cloudReady=true;render();carregarHist();carregarQuota()}
+async function cloudLoad(){const {data,error}=await sb.from('vinhos').select('*,aberturas(*)').order('created_at');if(error){saveMsg='Erro ao carregar: '+error.message}else{S.vinhos=data.map(fromRow);saveMsg='Sincronizado'}cloudReady=true;render();carregarHist();carregarQuota();carregarCompras()}
 // Pesquisas Google (SerpApi) que restam este mês. Consultar a conta não gasta pesquisas.
 async function carregarQuota(){try{const r=await chamar({acao:'quota'});U.quota=r.quota||null;render()}catch(e){}}
 const restam=()=>U.quota&&U.quota.restam!=null?U.quota.restam:Infinity;
@@ -390,6 +391,18 @@ async function lote(tipo){
     :'Colheitas: '+r.com+' de '+r.total+' vinhos com uma colheita mais recente à venda'+(r.falhas?'; '+r.falhas+' falharam ('+r.erro+')':'')+'.';
   render();
 }
+/* ---------- Lista de vinhos para comprar ---------- */
+let COMPRAS=[];
+async function carregarCompras(){try{const {data,error}=await sb.from('compras').select('*').order('created_at');if(!error){COMPRAS=data||[];render()}}catch(e){}}
+async function addCompra(){
+  const t=document.getElementById('cmp-txt'),p=document.getElementById('cmp-preco'),texto=(t&&t.value||'').trim();if(!texto)return;
+  const m=texto.match(/\b(19|20)\d{2}\b/),alvo=p&&p.value?parseFloat(String(p.value).replace(',','.'))||null:null;
+  const row={texto,ano:m?+m[0]:null,preco_alvo:alvo};
+  const {data,error}=await sb.from('compras').insert(row).select().single();
+  if(error){U.aviso='Não consegui guardar na lista: '+error.message;return render()}
+  COMPRAS.push(data||{...row,id:uid()});render();const n=document.getElementById('cmp-txt');if(n)n.focus();
+}
+async function delCompra(id){COMPRAS=COMPRAS.filter(c=>c.id!==id);render();try{await sb.from('compras').delete().eq('id',id)}catch(e){}}
 /* ---------- Tema: automático (segue o telemóvel/PC), claro ou escuro ---------- */
 const TEMAS={auto:'Automático',light:'Claro',dark:'Escuro'};
 const temaAtual=()=>{try{return localStorage.getItem('garrafeira-tema')||'auto'}catch(e){return 'auto'}};
@@ -529,6 +542,7 @@ function vInicio(){
   const T=(id,ic,t,sub,cls)=>'<button class="tile'+(cls?' '+cls:'')+'" data-vista="'+id+'"><span class="ti">'+ic+'</span><b>'+t+'</b><span>'+sub+'</span></button>';
   return '<div class="tiles">'+
     T('abrir','🍽','Que garrafa abrir?','Diz o prato e eu escolho entre as tuas garrafas')+
+    T('compras','🛒','Para comprar',COMPRAS.length?plural(COMPRAS.length,'vinho','vinhos')+'<br>'+COMPRAS.slice(-2).reverse().map(c=>esc(c.texto)).join(' · '):'a tua lista de compras')+
     T('urgencia','⏳','Urgência de beber',(cont('past')?'<em class="mau">'+plural(cont('past'),'passou','passaram')+'</em> · ':'')+plural(cont('now'),'pronta','prontas')+(semJanela().length?' · '+semJanela().length+' sem janela':''))+
     T('colheita','📅','Colheita',anos.length?Math.min(...anos)+'–'+Math.max(...anos)+' · '+plural(new Set(anos).size,'colheita','colheitas'):'sem colheitas')+
     T('produtor','🏷','Produtor',plural(prods.size,'produtor','produtores'))+
@@ -579,6 +593,12 @@ const VISTAS={
     const l=a.filter(v=>sel==='todas'||(sel==='0'?!(+v.nota>0):sel==='2'?(+v.nota>0&&+v.nota<=2):+v.nota===+sel)).sort((x,y)=>(+y.nota||0)-(+x.nota||0)||valorUnit(y)-valorUnit(x));
     const est=v=>+v.nota>0?'<span class="est">'+'★'.repeat(+v.nota)+'<span>'+'★'.repeat(5-v.nota)+'</span></span>':'<span class="note">sem nota</span>';
     return cabV('Pontuação','A tua nota, de 1 a 5 estrelas. Dá-a na ficha de cada vinho.')+'<div class="chips wrapc">'+chips+'</div><div class="list">'+l.map(v=>linha(v,est(v))).join('')+'</div>';
+  },
+  compras(){
+    const l=COMPRAS.slice().reverse();
+    return cabV('Para comprar','Vinhos que queres comprar. Quando comprares, toca em "Comprei" e passa para a garrafeira.')+
+      '<div class="form cmpf"><label class="full">Vinho<input id="cmp-txt" placeholder="ex.: Quinta do Vale Meão 2022" autocomplete="off"></label><label>Pagar até (€)<input id="cmp-preco" type="number" inputmode="decimal"></label><div class="acts" style="align-self:end;margin:0"><button data-act="addcompra">Adicionar</button></div></div>'+
+      (l.length?'<div class="list">'+l.map(c=>'<div class="wine cmp"><span class="wl"><h3>'+esc(c.texto)+'</h3><span class="wx">'+(c.preco_alvo!=null?'até '+eur2(c.preco_alvo)+' · ':'')+'<a href="'+esc(wsURL({nome:String(c.texto).replace(/\b(19|20)\d{2}\b/,'').trim(),ano:c.ano}))+'" target="_blank" rel="noopener noreferrer">preços ↗</a></span></span><span class="cmpb"><button class="ghost" data-act="comprei" data-id="'+esc(c.id)+'">Comprei</button><button class="ghost" data-act="delcompra" data-id="'+esc(c.id)+'" aria-label="Tirar da lista">✕</button></span></div>').join('')+'</div>':'<p class="note">A lista está vazia.</p>');
   },
   troca(){
     const a=ativos(),pct=pctVenda(),com=[],sem=[];
@@ -790,6 +810,7 @@ root.addEventListener('input',e=>{const t=e.target;
   if(t.id==='q'){U.q=t.value;render();return}
   if(t.dataset.d!==undefined&&U.draft){U.draft[t.dataset.d]=t.value}
   if(t.dataset.b!==undefined&&U.beber){U.beber[t.dataset.b]=t.value}});
+root.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='cmp-txt'||e.target.id==='cmp-preco')){e.preventDefault();addCompra()}});
 root.addEventListener('change',e=>{const t=e.target;
   if(t.id==='foto'&&t.files&&t.files[0]){lerRotulo(t.files[0]);return}
   if(t.id==='ord'){U.ord=t.value;render()}
@@ -836,6 +857,11 @@ root.addEventListener('click',async e=>{
   if(a==='fechar'){U.draft=null;U.dup=null;U.dupOk=false;if(U.rapido&&t.dataset.act==='fechar'&&t.tagName==='BUTTON')return proxima(false);if(U.rapido)fimRapido();return render()}
   if(a==='guardar'||a==='fimrapido'){if(U.rapido&&!(U.draft.produtor||'').trim()&&!(U.draft.nome||'').trim()){U.draft=null;return proxima(a==='fimrapido')}const d=U.draft,novo=!S.vinhos.some(v=>v.id===d.id),r=novo&&!U.dupOk?repetido(d):null;if(r){U.dup=r.id;U.dupFim=a==='fimrapido';return render()}commit();if(U.rapido)U.rapido.n+=Math.max(0,parseInt(d.qtd)||0);U.draft=null;U.dup=null;U.dupOk=false;return proxima(a==='fimrapido')}
   if(a==='rapido'){U.rapido={n:0};U.menu=false;return proxima(false)}
+  if(a==='addcompra'){addCompra();return}
+  if(a==='delcompra'){delCompra(t.dataset.id);return}
+  if(a==='comprei'){const c=COMPRAS.find(x=>x.id===t.dataset.id);if(!c)return;delCompra(c.id);
+    U.dup=null;U.dupOk=false;U.del=false;U.beber=null;U.ia=null;
+    U.draft=W({nome:String(c.texto).replace(/\b(19|20)\d{2}\b/,'').replace(/\s+/g,' ').trim(),ano:c.ano||'',preco:c.preco_alvo??''});return render()}
   if(a==='pagolanc'){U.draft.preco=U.draft.plan;return render()}
   if(a==='qmais'||a==='qmenos'){U.draft.qtd=Math.max(1,(parseInt(U.draft.qtd)||0)+(a==='qmais'?1:-1));return render()}
   if(a==='dupnovo'){U.dupOk=true;U.dup=null;return render()}
