@@ -1,0 +1,58 @@
+# Garrafeira — contexto para continuar o trabalho
+
+App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja. Fala-se em **português de Portugal**; o Pedro quer respostas diretas, que lhe questionem as ideias e apontem falhas, sem validações desnecessárias.
+
+- Produção: https://garrafeira-seven.vercel.app (Vercel, push para `main` publica)
+- Repo: `pemanico/garrafeira` (branch `main`)
+- Supabase: projeto `wybudgeuubkfjvotdhoi` (eu-west-3, plano gratuito)
+- Utilizador único (registos desligados); ~21 vinhos / ~37 garrafas (dez. 2026)
+
+## Arquitetura
+
+| Peça | O quê |
+|---|---|
+| `index.html` | App inteira num ficheiro (HTML + CSS + JS, sem build). supabase-js 2.45.4 UMD por jsdelivr. PWA (`manifest.webmanifest`, `icons/`). |
+| `config.js` | URL da Supabase + anon key (pública por desenho; a proteção é o RLS). |
+| `supabase/schema.sql` | Esquema completo e idempotente (tabelas, RLS, Storage, histórico, cron). |
+| `supabase/functions/rotulo/` | Edge Function (Deno): `index.ts` (HTTP + motores), `precos.ts` (filtros/médias, lógica pura), `lojas.ts` (ler preço/stock/moeda de páginas de lojas, corresponder nome, lógica pura). |
+
+### Base de dados
+- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5. Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
+- `aberturas`: garrafas abertas (data, nota de prova).
+- `precos_hist`: um ponto por pesquisa com resultado; escrito por trigger `registar_preco` (só quando `precos_em` avança). RLS só select.
+- Storage: bucket privado `rotulos`, caminho `<user_id>/<vinho_id>.jpg`, URLs assinadas.
+- `pg_cron` job `garrafeira-precos` às 04:17 UTC: `net.http_post` para a função com `x-cron-token` (segredo `garrafeira_cron` no Vault; validado pela RPC `cron_token_ok`, só service_role). Atualiza até 5 vinhos/dia com preço > 30 dias.
+
+### Edge Function `rotulo` (verify_jwt = true; a função valida o utilizador em `/auth/v1/user`)
+Ações (`acao`):
+- `identificar`: lê o rótulo (Gemini → Claude → Grok, o primeiro com chave; se falhar passa ao seguinte, devolve `falharam`). Limpa a firma do produtor (`limparProdutor`).
+- `precos` (motor `google`): SerpApi/Serper → até 15 resultados → lê as 10 primeiras páginas de produto (JSON-LD, meta, microdata). Só EUR (moeda da página, senão domínio/símbolos), mesma colheita e formato, uma por loja, aberrantes fora (≥4 preços, 2,5× mediana). Esgotado conta, marcado. Correspondência de nome em `confere()` (inclui caso "a página só tem palavras nossas", ex.: "Legado Tinto 2015").
+- `janela`: estima beber de/até (IA sem pesquisa, limites de bom senso).
+- `harmonizar`: escolhe até 3 garrafas da garrafeira para um prato (só ids existentes).
+- Cron (`x-cron-token`): `atualizar()`.
+
+Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa de preços dá 429 sem faturação), `XAI_API_KEY` (Grok: 429 "at capacity" na pesquisa), `ANTHROPIC_API_KEY` (não criado), `SERPER_API_KEY` (antigo, recusado).
+
+### App (index.html)
+- Início: 4 números clicáveis (garrafas, prontas, a guardar/passaram, valor) + cartões: Que garrafa abrir?, Urgência de beber, Colheita, Produtor, Pontuação, Valor de mercado; "Ver todos". Estado: `U.vista`, `U.sel`, `U.vmodo`.
+- Ficha: foto do rótulo (miniatura), ler rótulo, pesquisar preços (Google), histórico de preços (gráfico), janela sugerida, aviso de vinho repetido (produtor+nome+colheita+formato) com "somar garrafas".
+- Inventário para o seguro (vista de impressão → PDF, ícone PDF), com filtros próprios (`U.invf`).
+- Menu de baixo no telemóvel (≤760px): Garrafeira, Beber, ＋ (câmara), Inventário, Conta (sem preço, janelas em falta, exportar, tema, palavra-passe, sair).
+- Tema automático/claro/escuro em `localStorage` (`garrafeira-tema`); o inventário é sempre claro.
+- Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
+
+## Como trabalhar aqui
+- Commits: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit` com os trailers pedidos na sessão; push `git -c push.negotiate=true push origin main`.
+- Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `rotulo`, entrypoint `index.ts`, verify_jwt true) **com os 3 ficheiros** (index.ts, precos.ts, lojas.ts) — o deploy substitui tudo.
+- Migrações pelo conector (`apply_migration`) e acrescentar o SQL a `supabase/schema.sql`.
+- Testes sem rede: lógica TS com `node --experimental-strip-types` (mocks de `Deno` e `fetch`); UI com Playwright + Chrome e um mock de supabase-js servido no lugar do CDN.
+- Depois de mudar a app, o Pedro tem de fechar/reabrir a PWA para ver a versão nova.
+
+## Pendentes / ideias
+- Rodar as chaves SerpApi e Serper que foram coladas no chat; apagar `SERPER_API_KEY`.
+- Gemini: ativar faturação se quiser voltar a comparar preços com IA.
+- Ativar "leaked password protection" na Auth (aviso de segurança, baixo risco).
+- O plano gratuito da Supabase pausa projetos inativos ~1 semana; não está garantido que o cron evite isso.
+- Rever as janelas de consumo sugeridas (28 garrafas "prontas" parece muito).
+- radar.wine apareceu como "loja" no Borges Encruzado — confirmar se é guia e, se for, juntar a `NAO_LOJAS`.
+- Ideias faladas e não feitas: botão "Ver no Wine-Searcher" na ficha; "Pesquisar preços de todos" com limite e resumo.

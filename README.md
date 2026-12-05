@@ -4,16 +4,18 @@ Catálogo pessoal de vinhos — não é uma loja. Uma página HTML estática, co
 
 ## Funcionalidades
 
-- **Estante visual**: cada garrafa em stock é um círculo com a cor do tipo de vinho; clicar abre a ficha.
-- **Ficha do vinho**: produtor, vinho, tipo, colheita (ou NV), região, país, castas, garrafas, formato, localização, preço por garrafa, data e local de compra, janela de consumo (beber de / até), pontuação (1–5) e notas.
+- **Início com acessos rápidos**: números clicáveis (garrafas, prontas a beber, a guardar/passaram, valor) e cartões *Que garrafa abrir?*, *Urgência de beber*, *Colheita* (gráfico por ano), *Produtor*, *Pontuação* e *Valor de mercado* (ranking com barras). A pesquisa no topo mostra resultados por cima.
+- **Ficha do vinho**: produtor, vinho, tipo, colheita (ou NV), região, país, castas, garrafas, formato, preço por garrafa, janela de consumo, pontuação (1–5), notas e foto do rótulo.
+- **Ler rótulo** (📷 ou ＋ no menu): a IA preenche a ficha; a foto fica guardada (Storage privado). Texto todo em maiúsculas passa a Nome Próprio; a firma legal do produtor é retirada.
+- **Vinho repetido**: ao guardar um vinho igual a um que já existe, pergunta se soma as garrafas.
+- **Preços de mercado**: pesquisa Google em Portugal (SerpApi), lê o preço nas páginas das lojas e guarda mínimo, média e máximo, com as lojas. Só euros, mesma colheita e formato, uma por loja; esgotados contam (marcados); aberrantes ficam de fora.
+- **Histórico e atualização automática**: cada pesquisa fica no histórico (gráfico na ficha, variação no topo); todos os dias às 04:17 UTC a app volta a pesquisar até 5 vinhos com preço há mais de 30 dias.
+- **Janela de consumo sugerida** por IA (marcada como estimativa) e "Sugerir janelas em falta" para todos.
+- **Que garrafa abrir?**: escreves o prato e a IA escolhe até 3 garrafas tuas, com o porquê e como servir.
+- **Inventário para o seguro**: vista de impressão/PDF com fotos, quantidades, preços e origem do preço; filtros por tipo, janela e sem preço.
 - **Abrir uma garrafa**: retira 1 do stock e regista data e nota de prova.
-- **Janela de consumo**: *Beber agora*, *Passou da janela*, *Guardar até…* ou *Sem janela*; a lista ordena pelo mais urgente.
-- **Pesquisa e filtros** por tipo e janela, incluindo vinhos já bebidos.
-- **Exportar** CSV (`;`, para Excel) ou JSON; **importar** JSON.
-- **Login com email e palavra-passe** (Supabase Auth); "Esqueci-me" envia um link para definir uma nova. Sincronização entre dispositivos.
-- **Ler rótulo**: tira uma foto (no telemóvel abre a câmara) e a ficha é preenchida com produtor, vinho, colheita, região… Confirma sempre a colheita.
-- **Quatro motores, à escolha ou em comparação**: *Google (lojas)* — pesquisa Google em Portugal (via serper.dev), visita as 10 primeiras lojas e lê o preço publicado na página (dados estruturados schema.org / meta tags; marcado com ✓) — e os modelos Claude (Anthropic), Gemini (Google) e Grok (xAI), com pesquisa web. Em *Todos*, a ficha mostra mínimo/média/máximo de cada um, o resultado combinado e a diferença entre médias; cada loja indica que motor a encontrou.
-- **Preços de mercado**: pesquisa o vinho em lojas online portuguesas e guarda o mais barato, a média e o mais caro, com as lojas e a data. Só entram ofertas da mesma colheita e formato, em euros, uma por loja, com link confirmado pela pesquisa; valores aberrantes (fora de 2,5× a mediana) são excluídos e mostrados à parte.
+- **Telemóvel**: instalável no ecrã principal (PWA), menu de baixo, tema automático/claro/escuro.
+- **Login com email e palavra-passe** (Supabase Auth). **Exportar** CSV/JSON; **importar** JSON.
 
 ## Dois modos
 
@@ -28,7 +30,7 @@ Ao entrar pela primeira vez com a Supabase ligada, se houver vinhos guardados no
 
 ### 1. Supabase
 1. Cria um projeto em [supabase.com](https://supabase.com) (o plano gratuito chega).
-2. **SQL Editor** → cola e corre [`supabase/schema.sql`](supabase/schema.sql). Cria as tabelas `vinhos` e `aberturas`, com RLS: cada utilizador só vê os seus dados.
+2. **SQL Editor** → cola e corre [`supabase/schema.sql`](supabase/schema.sql). Cria as tabelas `vinhos`, `aberturas` e `precos_hist`, o bucket `rotulos`, o histórico de preços e a tarefa agendada, com RLS: cada utilizador só vê os seus dados. (O agendamento `cron.schedule` está comentado no fim: preenche o projeto e a anon key.)
 3. **Authentication → Sign In / Providers → Email**: confirma que está ativo.
 4. **Authentication → URL Configuration**:
    - *Site URL*: `https://garrafeira-seven.vercel.app/` (URL de produção da Vercel)
@@ -68,8 +70,8 @@ python3 -m http.server 8000
 
 ## Limitações conhecidas
 
-- Preço é o valor pago, não o valor de mercado.
-- A foto do rótulo é usada só para a leitura e não é guardada.
+- O valor da garrafeira usa o preço de mercado; sem ele, o preço pago.
+- Janelas de consumo e sugestões de garrafa vêm de IA sem pesquisa: confirmar.
 - Os preços de mercado são uma fotografia do dia da pesquisa e dependem do que as lojas publicam; confirma nos links.
 - *Google (lojas)*: algumas lojas bloqueiam leituras automáticas ou não publicam o preço em dados estruturados; aparecem como excluídas com o motivo. Uma página só conta se o nome do produto corresponder ao vinho (produtor/nome, colheita e formato).
 - Sem modo offline: com a Supabase ligada, é preciso rede.
