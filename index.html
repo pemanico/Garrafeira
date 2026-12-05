@@ -454,7 +454,7 @@ function vInicio(){
   const e=evolucao(a,30);
   const T=(id,ic,t,sub,cls)=>'<button class="tile'+(cls?' '+cls:'')+'" data-vista="'+id+'"><span class="ti">'+ic+'</span><b>'+t+'</b><span>'+sub+'</span></button>';
   return '<div class="tiles">'+
-    T('abrir','🍽','Que garrafa abrir?','Diz o prato e eu escolho','destaque')+
+    T('abrir','🍽','Que garrafa abrir?','Diz o prato e eu escolho entre as tuas garrafas')+
     T('urgencia','⏳','Urgência de beber',(cont('past')?'<em class="mau">'+plural(cont('past'),'passou','passaram')+'</em> · ':'')+plural(cont('now'),'pronta','prontas')+(semJanela().length?' · '+semJanela().length+' sem janela':''))+
     T('colheita','📅','Colheita',anos.length?Math.min(...anos)+'–'+Math.max(...anos)+' · '+plural(new Set(anos).size,'colheita','colheitas'):'sem colheitas')+
     T('produtor','🏷','Produtor',plural(prods.size,'produtor','produtores'))+
