@@ -448,6 +448,32 @@ async function precos(v: Record<string, unknown>, motores: Motor[]) {
   };
 }
 
+/* ---------------- Outras colheitas do mesmo vinho ---------------- */
+async function colheitas(v: Record<string, unknown>) {
+  const r = await precosGoogle({ ...v, produtor: limparProdutor(String(v.produtor || "")), ano: null });
+  const ofertas = r.ofertas.map((o) => ({ loja: o.loja, url: o.url, preco: o.preco, moeda: o.moeda, ano: o.ano ?? null, formato: o.formato ?? null, esgotado: o.esgotado || undefined, incluido: o.incluido !== false, motivo: o.motivo }));
+  return { ofertas, anos: porColheita(ofertas, String(v.formato || "75cl")), notas: r.notas, pesquisado_em: new Date().toISOString() };
+}
+
+/* ---------------- Quota da SerpApi (a consulta à conta não gasta pesquisas) ---------------- */
+// As tarefas automáticas param quando restam RESERVA pesquisas, para sobrar para pesquisas à mão.
+const RESERVA = 10;
+async function quota(): Promise<{ plano: string; mes: number | null; usadas: number | null; restam: number | null } | null> {
+  const k = segredo("SERPAPI_API_KEY");
+  if (!k) return null;
+  const r = await fetch("https://serpapi.com/account.json?" + new URLSearchParams({ api_key: k }));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error("SerpApi conta " + r.status + ": " + (j?.error || ""));
+  const n = (x: unknown) => (typeof x === "number" ? x : null);
+  return { plano: String(j.plan_name || j.plan_id || ""), mes: n(j.searches_per_month), usadas: n(j.this_month_usage), restam: n(j.total_searches_left ?? j.plan_searches_left) };
+}
+// Quantas pesquisas automáticas se podem fazer agora (sem SerpApi, ou sem saber, usa o máximo pedido).
+async function podeGastar(max: number): Promise<{ n: number; q: Awaited<ReturnType<typeof quota>> | null }> {
+  let q = null;
+  try { q = await quota(); } catch { /* sem informação: segue com o máximo */ }
+  return { n: q && q.restam != null ? Math.max(0, Math.min(max, q.restam - RESERVA)) : max, q };
+}
+
 /* ---------------- Atualização automática (pg_cron, uma vez por dia) ---------------- */
 // Cada chamada atualiza no máximo LOTE vinhos em stock cujo preço tem mais de DIAS dias.
 // Assim cada vinho é pesquisado cerca de uma vez por mês, sem gastar a quota toda de uma vez.
@@ -475,7 +501,9 @@ async function atualizar() {
   const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && ultimo(v) < limite);
   todos.sort((a, b) => ultimo(a) - ultimo(b));
   const feitos: string[] = [];
-  for (const v of todos.slice(0, LOTE)) {
+  const pg = await podeGastar(LOTE);
+  if (!pg.n && todos.length) feitos.push("parado: quota SerpApi quase esgotada (" + pg.q?.restam + " restantes)");
+  for (const v of todos.slice(0, pg.n)) {
     const agora = new Date().toISOString();
     let corpo: Record<string, unknown> = { precos_auto_em: agora };
     try {
@@ -494,7 +522,28 @@ async function atualizar() {
     const u = await rest("vinhos?id=eq." + v.id, { method: "PATCH", body: JSON.stringify(corpo), headers: { Prefer: "return=minimal" } });
     if (!u.ok) feitos.push("gravar " + v.id + ": " + u.status);
   }
-  return { pendentes: todos.length, feitos };
+  return { pendentes: todos.length, feitos, quota: pg.q };
+}
+
+// Outras colheitas, no servidor: vinhos em stock com colheita, nunca pesquisados ou há mais de DIAS dias.
+async function atualizarColheitas(max: number) {
+  const r = await rest("vinhos?select=id,produtor,nome,ano,formato,colheitas_em&qtd=gt.0&ano=not.is.null&order=colheitas_em.asc.nullsfirst&limit=500");
+  if (!r.ok) throw new Error("Ler vinhos: " + r.status + " " + await r.text());
+  const limite = Date.now() - DIAS * 864e5;
+  const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && (!v.colheitas_em || Date.parse(v.colheitas_em) < limite));
+  const pg = await podeGastar(max);
+  const feitos: string[] = [];
+  if (!pg.n && todos.length) feitos.push("parado: quota SerpApi quase esgotada (" + pg.q?.restam + " restantes)");
+  for (const v of todos.slice(0, pg.n)) {
+    try {
+      const out = await colheitas(v);
+      const u = await rest("vinhos?id=eq." + v.id, { method: "PATCH", body: JSON.stringify({ colheitas_fontes: out.ofertas, colheitas_em: out.pesquisado_em }), headers: { Prefer: "return=minimal" } });
+      feitos.push((v.nome || v.produtor) + " " + v.ano + ": " + (out.anos.map((a) => a.ano + "=" + a.med + "€").join(", ") || "nada") + (u.ok ? "" : " · gravar " + u.status));
+    } catch (e) {
+      feitos.push((v.nome || v.produtor) + ": erro " + String((e as Error).message || e).slice(0, 120));
+    }
+  }
+  return { pendentes: todos.length, feitos, quota: pg.q };
 }
 
 /* ---------------- HTTP ---------------- */
@@ -522,12 +571,15 @@ Deno.serve(async (req) => {
     if (req.headers.get("x-cron-token")) {
       if (!(await pedidoDoCron(req))) return json(req, { erro: "Código inválido." }, 401);
       const t0 = Date.now();
-      const out = await atualizar();
-      console.log(JSON.stringify({ acao: "atualizar", ms: Date.now() - t0, ...out }));
+      const cb = await req.json().catch(() => ({}));
+      if (cb.acao === "quota") return json(req, { quota: await quota() });
+      const out = cb.acao === "colheitas" ? await atualizarColheitas(Math.min(6, Math.max(1, parseInt(cb.max) || 4))) : await atualizar();
+      console.log(JSON.stringify({ acao: cb.acao === "colheitas" ? "colheitas-auto" : "atualizar", ms: Date.now() - t0, ...out }));
       return json(req, out);
     }
     if (!(await utilizador(req))) return json(req, { erro: "Sessão inválida. Entra na app outra vez." }, 401);
     const b = await req.json();
+    if (b.acao === "quota") return json(req, { quota: await quota(), reserva: RESERVA });
     if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI, grok: MODELO_GROK, google: "serper.dev + páginas das lojas" });
     if (b.acao === "identificar") {
       const img = String(b.imagem || "");
@@ -582,11 +634,8 @@ Deno.serve(async (req) => {
       // Preços do mesmo vinho noutras colheitas (para comparar a garrafa que temos com a colheita à venda agora).
       const v = b.vinho || {};
       if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
-      if (v.produtor) v.produtor = limparProdutor(String(v.produtor));
       const t0 = Date.now();
-      const r = await precosGoogle({ ...v, ano: null });
-      const ofertas = r.ofertas.map((o) => ({ loja: o.loja, url: o.url, preco: o.preco, moeda: o.moeda, ano: o.ano ?? null, formato: o.formato ?? null, esgotado: o.esgotado || undefined, incluido: o.incluido !== false, motivo: o.motivo }));
-      const out = { ofertas, anos: porColheita(ofertas, String(v.formato || "75cl")), notas: r.notas, pesquisado_em: new Date().toISOString() };
+      const out = await colheitas(v);
       console.log(JSON.stringify({ acao: "colheitas", ms: Date.now() - t0, anos: out.anos.map((a) => a.ano + ":" + a.med + "(" + a.n + ")") }));
       return json(req, out);
     }

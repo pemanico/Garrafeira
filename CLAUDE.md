@@ -30,7 +30,8 @@ Ações (`acao`):
 - `colheitas`: pesquisa Google sem colheita → ofertas com o ano lido em cada página (`porColheita` em precos.ts agrupa). Alimenta "Vender e recomprar".
 - `janela`: estima beber de/até (IA sem pesquisa, limites de bom senso).
 - `harmonizar`: escolhe até 3 garrafas da garrafeira para um prato (só ids existentes).
-- Cron (`x-cron-token`): `atualizar()`.
+- Cron (`x-cron-token`): corpo `{"acao":"atualizar"}` → `atualizar()` (5 vinhos/dia); `{"acao":"colheitas","max":4}` → `atualizarColheitas()` (outras colheitas no servidor); `{"acao":"quota"}`. Tarefas automáticas param quando restam `RESERVA` (10) pesquisas.
+- Correr à mão a partir da base de dados: `select net.http_post(url, headers com x-cron-token do Vault, body)` (copiar do `cron.job`) e ler `net._http_response`.
 
 Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa de preços dá 429 sem faturação), `XAI_API_KEY` (Grok: 429 "at capacity" na pesquisa), `ANTHROPIC_API_KEY` (não criado), `SERPER_API_KEY` (antigo, recusado).
 
@@ -42,6 +43,8 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Tema automático/claro/escuro em `localStorage` (`garrafeira-tema`); o inventário é sempre claro.
 - "Vender e recomprar" (cartão `troca`): preço de mercado da colheita × % que um particular recebe ao vender (chips 40–80%, `localStorage` `garrafeira-venda`, 60% por defeito) − mediana da colheita mais recente à venda. Outras colheitas vêm de `colheitas_fontes` + ofertas que a pesquisa normal rejeitou por "colheita AAAA" (`outrasColheitas`).
 - Lotes (`lote()`): "Atualizar preços com +30 dias" (menu Conta) e "Procurar colheitas recentes" (vista troca), até 10 vinhos de cada vez, sequencial, com Parar e resumo. Ficha: link "Ver no Wine-Searcher" e "Outras colheitas à venda".
+- Modo rápido (Conta → "Catalogar várias seguidas", `U.rapido`): foto → rótulo lido → confirmar (passo −/+ de garrafas, barra de guardar fixa em baixo) → "Guardar e próxima" abre logo a câmara (`proxima()`, tem de ser no mesmo toque). Repetidos somam e seguem. Sem janela nem preços automáticos nesse modo.
+- Quota SerpApi: ação `quota` (account.json, não gasta pesquisas) mostrada no menu Conta; os lotes da app não passam do que resta.
 - Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
 
 ## Como trabalhar aqui
