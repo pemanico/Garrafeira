@@ -455,6 +455,73 @@ async function colheitas(v: Record<string, unknown>) {
   return { ofertas, anos: porColheita(ofertas, String(v.formato || "75cl")), notas: r.notas, pesquisado_em: new Date().toISOString() };
 }
 
+/* ---------------- Preço de lançamento (Google AI Mode pela SerpApi; o preço é extraído por IA e confirmado no texto) ---------------- */
+function textoAIMode(j: any): { texto: string; refs: { titulo: string; link: string }[] } {
+  const partes: string[] = [];
+  const visita = (x: any, prof = 0) => {
+    if (x == null || prof > 8) return;
+    if (typeof x === "string") { if (prof > 0) partes.push(x); return; }
+    if (Array.isArray(x)) { x.forEach((y) => visita(y, prof + 1)); return; }
+    if (typeof x === "object") {
+      for (const k of ["title", "snippet", "text"]) if (typeof x[k] === "string") partes.push(x[k]);
+      for (const k of ["list", "items", "text_blocks", "table", "rows", "cells"]) if (x[k]) visita(x[k], prof + 1);
+    }
+  };
+  visita(j.text_blocks);
+  if (!partes.length && typeof j.reconstructed_markdown === "string") partes.push(j.reconstructed_markdown);
+  if (!partes.length && j.ai_overview) visita(j.ai_overview.text_blocks);
+  const refs = (j.references || []).map((r: any) => ({ titulo: String(r.title || r.source || ""), link: String(r.link || "") })).filter((r: any) => r.link);
+  return { texto: partes.join("\n").slice(0, 6000), refs: refs.slice(0, 10) };
+}
+
+// O número tem de aparecer no texto da resposta (25 → "25", "25,00", "25.00", "25 €"): trava preços inventados na extração.
+export const precoNoTexto = (preco: number, texto: string) => {
+  const t = texto.replace(/\s/g, "");
+  const inteiro = Math.trunc(preco), cent = Math.round((preco - inteiro) * 100);
+  const formas = cent ? [inteiro + "," + String(cent).padStart(2, "0"), inteiro + "." + String(cent).padStart(2, "0")] : [String(inteiro)];
+  return formas.some((f) => new RegExp("(^|[^\\d.,])" + f.replace(".", "\\.") + "(?![\\d])").test(t));
+};
+
+async function lancamento(v: Record<string, unknown>) {
+  const k = segredo("SERPAPI_API_KEY");
+  if (!k) throw new Error("Falta o secret SERPAPI_API_KEY na Supabase.");
+  const desc = [limparProdutor(String(v.produtor || "")), v.nome].filter(Boolean).join(" ") + (v.ano ? " " + v.ano : "");
+  const q = "Qual foi o preço de lançamento (PVP recomendado quando saiu para o mercado) do vinho " + desc + " em Portugal, em euros?";
+  const r = await fetch("https://serpapi.com/search.json?" + new URLSearchParams({ engine: "google_ai_mode", q, gl: "pt", hl: "pt", api_key: k }));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error("Google AI Mode " + r.status + ": " + (j?.error || ""));
+  const { texto, refs } = textoAIMode(j);
+  if (!texto) return { preco: null, motivo: "sem resposta do Google AI Mode", texto: "", refs };
+  const pedido = "Resposta do Google AI Mode à pergunta \"" + q + "\":\n---\n" + texto + "\n---\nFontes: " +
+    refs.map((x, i) => "[" + (i + 1) + "] " + x.titulo + " " + x.link).join(" | ") +
+    "\nExtrai o preço de lançamento por garrafa de 75cl DESTA colheita (" + (v.ano || "não datada") + "). Só conta se o texto o disser claramente " +
+    "(preço de lançamento, PVP de saída, preço recomendado quando saiu). Preços atuais de lojas NÃO contam. Se o texto falar de outra colheita, " +
+    "não tiver o preço ou for vago, devolve preco null. Não inventes nem calcules.\n" +
+    'Responde SÓ com JSON: {"preco": null, "moeda": "EUR", "colheita": null, "fonte": 0, "confianca": "alta|media|baixa", "frase": "citação curta do texto que tem o preço"}';
+  const falharam: string[] = [];
+  for (const m of disponiveis().filter((x) => LLMS.includes(x)).sort((a, b) => ["gemini", "claude", "grok"].indexOf(a) - ["gemini", "claude", "grok"].indexOf(b))) {
+    try {
+      const txt = m === "gemini" ? (await gemini([{ text: pedido }], false, "low")).texto
+        : m === "grok" ? (await grok([{ type: "input_text", text: pedido }], false, "low")).texto
+        : textoClaude(await claude({ max_tokens: 400, messages: [{ role: "user", content: pedido }] }));
+      const e = extrairJSON(txt);
+      const preco = typeof e.preco === "number" ? e.preco : parseFloat(String(e.preco ?? "").replace(",", "."));
+      const base = { texto: texto.slice(0, 1500), refs, motor: m };
+      if (!Number.isFinite(preco) || preco <= 0) return { ...base, preco: null, motivo: "a resposta não indica o preço de lançamento desta colheita" };
+      if (String(e.moeda || "EUR").toUpperCase() !== "EUR") return { ...base, preco: null, motivo: "preço em " + e.moeda };
+      if (v.ano && e.colheita && parseInt(String(e.colheita)) !== parseInt(String(v.ano))) return { ...base, preco: null, motivo: "a resposta é da colheita " + e.colheita };
+      if (preco > 20000 || !precoNoTexto(preco, texto)) return { ...base, preco: null, motivo: "preço " + preco + " não está no texto da resposta" };
+      const fonte = refs[(parseInt(e.fonte) || 0) - 1]?.link || null;
+      // Sem fonte citada o AI Mode costuma dar o preço atual de uma loja como se fosse o de lançamento (Cem Reis 2017: disse 59,90 €, foi 39 €).
+      if (!fonte) return { ...base, preco: null, motivo: "o Google AI Mode disse " + preco + " € mas sem fonte citada" };
+      return { ...base, preco: Math.round(preco * 100) / 100, fonte, confianca: String(e.confianca || "media"), frase: String(e.frase || "").slice(0, 240) };
+    } catch (err) {
+      falharam.push(m + ": " + String((err as Error).message || err).slice(0, 120));
+    }
+  }
+  throw new Error("Nenhum motor conseguiu ler a resposta. " + falharam.join(" · "));
+}
+
 /* ---------------- Quota da SerpApi (a consulta à conta não gasta pesquisas) ---------------- */
 // As tarefas automáticas param quando restam RESERVA pesquisas, para sobrar para pesquisas à mão.
 const RESERVA = 10;
@@ -546,6 +613,34 @@ async function atualizarColheitas(max: number) {
   return { pendentes: todos.length, feitos, quota: pg.q };
 }
 
+// Preços de lançamento, no servidor: uma vez por vinho (em stock, com colheita, sem preço de lançamento, não pesquisado).
+// Vinhos que se sabe valerem menos de 30 € ficam de fora. Com ids, corre só esses e (sem gravar=true) não grava: serve de teste.
+async function atualizarLancamentos(max: number, ids?: string[], gravar = true) {
+  const filtro = ids && ids.length ? "id=in.(" + ids.map((x) => encodeURIComponent(x)).join(",") + ")" : "qtd=gt.0&ano=not.is.null&preco_lanc=is.null&lanc_em=is.null";
+  const r = await rest("vinhos?select=id,produtor,nome,ano,formato,preco,preco_medio&" + filtro + "&limit=500");
+  if (!r.ok) throw new Error("Ler vinhos: " + r.status + " " + await r.text());
+  const valor = (v: any) => v.preco_medio != null ? +v.preco_medio : v.preco != null ? +v.preco : null;
+  const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && (ids?.length || valor(v) == null || valor(v)! >= 30));
+  const pg = await podeGastar(max);
+  const feitos: unknown[] = [];
+  if (!pg.n && todos.length) feitos.push("parado: quota SerpApi quase esgotada (" + pg.q?.restam + " restantes)");
+  for (const v of todos.slice(0, pg.n)) {
+    try {
+      const out: any = await lancamento(v);
+      if (gravar) {
+        const corpo = { preco_lanc: out.preco, lanc_fonte: out.fonte || null, lanc_em: new Date().toISOString(),
+          lanc_info: out.preco != null ? "Google AI Mode: \"" + out.frase + "\" (confiança " + out.confianca + ")" : "não encontrado: " + out.motivo };
+        const u = await rest("vinhos?id=eq." + v.id, { method: "PATCH", body: JSON.stringify(corpo), headers: { Prefer: "return=minimal" } });
+        if (!u.ok) out.gravar = u.status;
+      }
+      feitos.push({ vinho: (v.nome || v.produtor) + " " + v.ano, preco: out.preco, motivo: out.motivo, frase: out.frase, confianca: out.confianca, fonte: out.fonte, ...(gravar ? {} : { texto: out.texto }) });
+    } catch (e) {
+      feitos.push((v.nome || v.produtor) + ": erro " + String((e as Error).message || e).slice(0, 160));
+    }
+  }
+  return { pendentes: todos.length, feitos, quota: pg.q };
+}
+
 /* ---------------- HTTP ---------------- */
 function escolher(pedido: unknown, ambosPermitido: boolean): Motor[] {
   // Ler rótulos (ambosPermitido=false) só com modelos de IA; o motor "google" só pesquisa preços.
@@ -573,8 +668,11 @@ Deno.serve(async (req) => {
       const t0 = Date.now();
       const cb = await req.json().catch(() => ({}));
       if (cb.acao === "quota") return json(req, { quota: await quota() });
-      const out = cb.acao === "colheitas" ? await atualizarColheitas(Math.min(6, Math.max(1, parseInt(cb.max) || 4))) : await atualizar();
-      console.log(JSON.stringify({ acao: cb.acao === "colheitas" ? "colheitas-auto" : "atualizar", ms: Date.now() - t0, ...out }));
+      const n = Math.min(6, Math.max(1, parseInt(cb.max) || 4));
+      const out = cb.acao === "colheitas" ? await atualizarColheitas(n)
+        : cb.acao === "lancamento" ? await atualizarLancamentos(n, Array.isArray(cb.ids) ? cb.ids.map(String) : undefined, cb.gravar !== false)
+        : await atualizar();
+      console.log(JSON.stringify({ acao: cb.acao === "colheitas" || cb.acao === "lancamento" ? cb.acao + "-auto" : "atualizar", ms: Date.now() - t0, ...out }));
       return json(req, out);
     }
     if (!(await utilizador(req))) return json(req, { erro: "Sessão inválida. Entra na app outra vez." }, 401);
@@ -637,6 +735,14 @@ Deno.serve(async (req) => {
       const t0 = Date.now();
       const out = await colheitas(v);
       console.log(JSON.stringify({ acao: "colheitas", ms: Date.now() - t0, anos: out.anos.map((a) => a.ano + ":" + a.med + "(" + a.n + ")") }));
+      return json(req, out);
+    }
+    if (b.acao === "lancamento") {
+      const v = b.vinho || {};
+      if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
+      const t0 = Date.now();
+      const out: any = await lancamento(v);
+      console.log(JSON.stringify({ acao: "lancamento", ms: Date.now() - t0, preco: out.preco, motivo: out.motivo, motor: out.motor }));
       return json(req, out);
     }
     return json(req, { erro: "Ação desconhecida." }, 400);

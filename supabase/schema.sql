@@ -153,3 +153,10 @@ alter table public.vinhos add column if not exists janela_auto text;
 -- Usadas na vista "Vender e recomprar" e em "Outras colheitas à venda" na ficha.
 alter table public.vinhos add column if not exists colheitas_fontes jsonb not null default '[]'::jsonb;
 alter table public.vinhos add column if not exists colheitas_em timestamptz;
+
+-- Preço de lançamento (à mão, ou pelo Google AI Mode via ação "lancamento"): valor, fonte, texto da estimativa
+-- (vazio = à mão; "não encontrado: …" = pesquisado sem resultado) e data da pesquisa (uma vez por vinho).
+alter table public.vinhos add column if not exists preco_lanc numeric(10,2);
+alter table public.vinhos add column if not exists lanc_fonte text;
+alter table public.vinhos add column if not exists lanc_info text;
+alter table public.vinhos add column if not exists lanc_em timestamptz;
