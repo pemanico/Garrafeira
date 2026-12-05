@@ -147,6 +147,10 @@ body.inv-on{background:#fff;color-scheme:light}
 .sug .n1{font-weight:700;color:var(--wine)}.sug .qtd{color:var(--mute);font-size:13px;white-space:nowrap}
 .filtro{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;color:var(--mute)}.filtro b{color:var(--ink)}.filtro button{min-height:34px;padding:4px 12px}
 .invf{margin:6px 0 10px}.invf .chips{margin:0 0 6px;flex-wrap:wrap;overflow:visible}.inv .chip{color:#111;background:#fff;border-color:#ccc}.inv .chip[aria-pressed=true]{background:#5b1530;color:#fff;border-color:#5b1530}
+.invtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.invtop .ghost{min-height:40px;padding:6px 12px}
+.inv .pdf{position:relative;width:46px;height:46px;min-height:46px;padding:0;border-radius:10px;border:1px solid #d9c3ca;background:#fff;color:#5b1530;display:grid;place-items:center}
+.inv .pdf svg{width:30px;height:30px}.inv .pdf span{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);font:700 8px/1 system-ui,sans-serif;background:#5b1530;color:#fff;padding:2px 3px;border-radius:2px;letter-spacing:.02em}
+.inv .pdf[disabled]{opacity:.45}
 </style>
 </head>
 <body>
@@ -357,7 +361,7 @@ function vInventario(){
     const foto=v.rotulo&&U.inv.fotos[v.rotulo];
     return '<tr><td>'+(i+1)+'</td><td class="ft">'+(foto?'<img src="'+esc(foto)+'" alt="">':'')+'</td><td><b>'+titulo(v)+'</b><br>'+esc([v.ano||'NV',v.formato,v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · '))+'</td><td class="n" data-l="Garrafas">'+esc(v.qtd)+'</td><td class="n" data-l="Preço/garrafa">'+(pu?eur2(pu):'—')+'</td><td class="n" data-l="Total"><b>'+(pu?eur2(pu*v.qtd):'—')+'</b></td><td class="src">'+
       (m?'Mercado, '+dataPT(v.pem)+' — média de '+inc.length+' loja(s)'+(f.length?':<br>'+f.map(o=>esc(o.loja)+' '+eur2(o.preco)).join('<br>'):''):(+v.preco?'Preço de compra indicado':'Sem preço'))+'</td></tr>'}).join('');
-  return '<div class="inv"><div class="noprint acts"><button data-act="imprimir"'+(U.inv.pronto?'':' disabled')+'>'+(U.inv.pronto?'Imprimir / guardar PDF':'A preparar fotos…')+'</button><button class="ghost" data-act="fecharinv">Voltar</button></div>'+
+  return '<div class="inv"><div class="noprint invtop"><button class="ghost" data-act="fecharinv">‹ Voltar</button><button class="pdf" data-act="imprimir"'+(U.inv.pronto?'':' disabled')+' aria-label="Imprimir ou guardar em PDF" title="Imprimir ou guardar em PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span>PDF</span></button></div>'+
     filtros+'<h1>Inventário da garrafeira</h1><p>'+esc(sess&&sess.user.email||'')+' · '+hoje+(desc?' · <b>Só: '+esc(desc)+'</b>':'')+'</p>'+
     '<div class="invres"><div><b>'+eur2(vm.total)+'</b><span>valor total</span></div><div><b>'+gar+'</b><span>garrafas</span></div><div><b>'+l.length+'</b><span>vinhos</span></div></div>'+
     (l.length?'':'<p class="note">Nenhum vinho com estes filtros.</p>')+'<table><thead><tr><th>#</th><th>Rótulo</th><th>Vinho</th><th class="n">Garrafas</th><th class="n">Preço/garrafa</th><th class="n">Total</th><th>Origem do preço</th></tr></thead><tbody>'+linhas+'</tbody>'+
