@@ -380,6 +380,55 @@ async function precos(v: Record<string, unknown>, motores: Motor[]) {
   };
 }
 
+/* ---------------- Atualização automática (pg_cron, uma vez por dia) ---------------- */
+// Cada chamada atualiza no máximo LOTE vinhos em stock cujo preço tem mais de DIAS dias.
+// Assim cada vinho é pesquisado cerca de uma vez por mês, sem gastar a quota toda de uma vez.
+const LOTE = 5, DIAS = 30;
+const SB = () => Deno.env.get("SUPABASE_URL") || "";
+const CHAVE_SERVICO = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const rest = (caminho: string, init: RequestInit = {}) => fetch(SB() + "/rest/v1/" + caminho, {
+  ...init,
+  headers: { apikey: CHAVE_SERVICO(), Authorization: "Bearer " + CHAVE_SERVICO(), "content-type": "application/json", ...(init.headers || {}) },
+});
+
+// O código da tarefa agendada está no cofre (Vault); a base de dados diz se o que veio é o certo.
+async function pedidoDoCron(req: Request): Promise<boolean> {
+  const t = req.headers.get("x-cron-token") || "";
+  if (!t || !CHAVE_SERVICO()) return false;
+  const r = await rest("rpc/cron_token_ok", { method: "POST", body: JSON.stringify({ t }) });
+  return r.ok && (await r.json().catch(() => false)) === true;
+}
+
+async function atualizar() {
+  const r = await rest("vinhos?select=id,produtor,nome,ano,formato,regiao,precos_em,precos_auto_em&qtd=gt.0&order=precos_auto_em.asc.nullsfirst,precos_em.asc.nullsfirst&limit=200");
+  if (!r.ok) throw new Error("Ler vinhos: " + r.status + " " + await r.text());
+  const limite = Date.now() - DIAS * 864e5;
+  const ultimo = (v: any) => Math.max(v.precos_em ? Date.parse(v.precos_em) : 0, v.precos_auto_em ? Date.parse(v.precos_auto_em) : 0);
+  const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && ultimo(v) < limite);
+  todos.sort((a, b) => ultimo(a) - ultimo(b));
+  const feitos: string[] = [];
+  for (const v of todos.slice(0, LOTE)) {
+    const agora = new Date().toISOString();
+    let corpo: Record<string, unknown> = { precos_auto_em: agora };
+    try {
+      const out = await precos({ ...v, produtor: limparProdutor(String(v.produtor || "")) }, ["google"]);
+      // Sem resultados, os preços que já existem ficam; só se regista a tentativa.
+      if (out.n > 0) {
+        corpo = {
+          ...corpo, precos_em: agora, preco_min: out.min, preco_max: out.max, preco_medio: out.medio, precos_fontes: out.ofertas,
+          precos_motores: Object.fromEntries(Object.entries(out.motores).map(([m, x]: [string, any]) => [m, { min: x.min, medio: x.medio, max: x.max, n: x.n, ms: x.ms, erro: x.erro || "" }])),
+        };
+      }
+      feitos.push((v.nome || v.produtor) + " " + (v.ano || "NV") + ": " + (out.n ? out.medio + " € (" + out.n + ")" : "sem preços") + ((out as any).erros?.length ? " · " + (out as any).erros.join("; ") : ""));
+    } catch (e) {
+      feitos.push((v.nome || v.produtor) + ": erro " + String((e as Error).message || e).slice(0, 120));
+    }
+    const u = await rest("vinhos?id=eq." + v.id, { method: "PATCH", body: JSON.stringify(corpo), headers: { Prefer: "return=minimal" } });
+    if (!u.ok) feitos.push("gravar " + v.id + ": " + u.status);
+  }
+  return { pendentes: todos.length, feitos };
+}
+
 /* ---------------- HTTP ---------------- */
 function escolher(pedido: unknown, ambosPermitido: boolean): Motor[] {
   // Ler rótulos (ambosPermitido=false) só com modelos de IA; o motor "google" só pesquisa preços.
@@ -401,6 +450,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
   if (req.method !== "POST") return json(req, { erro: "Só POST" }, 405);
   try {
+    // Tarefa agendada (pg_cron): só com o código do cofre.
+    if (req.headers.get("x-cron-token")) {
+      if (!(await pedidoDoCron(req))) return json(req, { erro: "Código inválido." }, 401);
+      const t0 = Date.now();
+      const out = await atualizar();
+      console.log(JSON.stringify({ acao: "atualizar", ms: Date.now() - t0, ...out }));
+      return json(req, out);
+    }
     if (!(await utilizador(req))) return json(req, { erro: "Sessão inválida. Entra na app outra vez." }, 401);
     const b = await req.json();
     if (b.acao === "motores") return json(req, { disponiveis: disponiveis(), claude: MODELO_CLAUDE, gemini: MODELO_GEMINI, grok: MODELO_GROK, google: "serper.dev + páginas das lojas" });

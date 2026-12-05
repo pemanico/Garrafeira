@@ -101,6 +101,14 @@ button.ghost.hb{min-height:32px;padding:2px 10px;color:#f6ece9;border-color:#e4c
 @media(prefers-reduced-motion:no-preference){.wine{transition:border-color .2s}}
 .login h1{font-size:30px;margin:40px 0 0}
 .login+.wrap .authbox{margin-top:0}
+.hist{margin-top:10px}.hist svg{display:block;max-width:320px;color:var(--wine,#7a1027)}.hist ul{margin:6px 0 0;padding-left:18px}
+.evo{display:block;font-size:12px;font-weight:600}.evo.sobe{color:#2e7d4f}.evo.desce{color:var(--rose)}
+.inv{max-width:1000px;margin:0 auto;padding:20px 16px 60px;color:#111;background:#fff}.inv h1{font-size:26px;margin:8px 0 2px;color:#111}
+.invres{display:flex;gap:28px;margin:14px 0 18px}.invres b{display:block;font-size:22px}.invres span{font-size:12px;color:#555}
+.inv table{width:100%;border-collapse:collapse;font-size:12.5px}.inv th,.inv td{border-bottom:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}
+.inv th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555}.inv .n{text-align:right;white-space:nowrap}.inv tfoot td{border-top:2px solid #111;border-bottom:0;font-weight:600}
+.inv .ft{width:56px}.inv .ft img{width:52px;height:68px;object-fit:cover;border-radius:3px;display:block}.inv .src{font-size:11px;color:#444}.inv tr{break-inside:avoid}
+@media print{@page{size:A4;margin:12mm}body{background:#fff}.noprint{display:none!important}.inv{padding:0;max-width:none}}
 </style>
 </head>
 <body>
@@ -144,7 +152,10 @@ const toRow=v=>({rotulo:v.rotulo||null,id:v.id,nome:v.nome,produtor:v.produtor,t
 const fromRow=r=>W({rotulo:r.rotulo||'',id:r.id,nome:r.nome||'',produtor:r.produtor||'',tipo:r.tipo,regiao:r.regiao||'',pais:r.pais||'',castas:r.castas||'',ano:r.ano??'',formato:r.formato||'75cl',qtd:r.qtd,local:r.localizacao||'',preco:r.preco==null?'':+r.preco,compra:r.compra||'',loja:r.loja||'',de:r.beber_de??'',ate:r.beber_ate??'',nota:r.nota||0,notas:r.notas||'',pmin:r.preco_min==null?'':+r.preco_min,pmax:r.preco_max==null?'':+r.preco_max,pmed:r.preco_medio==null?'':+r.preco_medio,pfontes:r.precos_fontes||[],pem:r.precos_em||'',pmot:r.precos_motores||{},log:(r.aberturas||[]).slice().sort((a,b)=>a.data.localeCompare(b.data)).map(a=>({id:a.id,t:'beber',d:a.data,q:1,txt:a.notas||''}))});
 const q=async p=>{const {error}=await p;if(error)throw error};
 async function cloud(fn){if(!CLOUD)return;saveMsg='A sincronizar…';render();try{await fn();saveMsg='Sincronizado'}catch(e){saveMsg='Erro ao sincronizar: '+(e.message||e)}render()}
-async function cloudLoad(){const {data,error}=await sb.from('vinhos').select('*,aberturas(*)').order('created_at');if(error){saveMsg='Erro ao carregar: '+error.message}else{S.vinhos=data.map(fromRow);saveMsg='Sincronizado'}cloudReady=true;render()}
+async function cloudLoad(){const {data,error}=await sb.from('vinhos').select('*,aberturas(*)').order('created_at');if(error){saveMsg='Erro ao carregar: '+error.message}else{S.vinhos=data.map(fromRow);saveMsg='Sincronizado'}cloudReady=true;render();carregarHist()}
+// Histórico de preços (uma linha por pesquisa com resultado; gravado pela base de dados).
+const HIST={};
+async function carregarHist(){const {data,error}=await sb.from('precos_hist').select('vinho_id,em,preco_min,preco_medio,preco_max,n,auto').order('em');if(error)return;for(const k in HIST)delete HIST[k];for(const h of data)(HIST[h.vinho_id]=HIST[h.vinho_id]||[]).push({em:h.em,med:+h.preco_medio,min:+h.preco_min,max:+h.preco_max,n:h.n,auto:h.auto});render()}
 async function pushWine(v,novas){await q(sb.from('vinhos').upsert(toRow(v)));if(novas&&novas.length)await q(sb.from('aberturas').insert(novas.map(a=>({vinho_id:v.id,data:a.d,notas:a.txt||''}))))}
 async function migrar(){
   let n=0;for(const v of LOCAL){const w=W(JSON.parse(JSON.stringify(v)));w.id=uid();await pushWine(w,w.log);n++}
@@ -192,6 +203,47 @@ const ativos=()=>S.vinhos.filter(v=>+v.qtd>0);
 const temMercado=v=>v.pmed!==''&&v.pmed!=null;
 // Sem preço = nem preço de mercado nem preço por garrafa introduzido à mão.
 const semPreco=v=>!temMercado(v)&&!(+v.preco>0);
+// Preço médio de mercado de um vinho numa data (último ponto do histórico até essa data); null se não houver.
+function precoEm(id,t){const l=HIST[id];if(!l)return null;let r=null;for(const h of l){if(Date.parse(h.em)<=t)r=h.med;else break}return r}
+// Valor há N dias, com as garrafas de hoje, só com os vinhos que já tinham preço nessa data.
+function evolucao(l,dias){
+  const t=Date.now()-dias*864e5;let antes=0,agora=0,usados=0;
+  for(const v of l){const q=+v.qtd||0,p0=precoEm(v.id,t);if(p0==null||!temMercado(v))continue;antes+=q*p0;agora+=q*(+v.pmed);usados++}
+  return usados&&antes?{pct:(agora/antes-1)*100,dif:agora-antes,usados}:null;
+}
+function vHist(d){
+  const l=(HIST[d.id]||[]).filter(h=>h.med>0);if(l.length<2)return l.length===1?'<p class="note">Histórico desde '+dataPT(l[0].em)+'. A app volta a pesquisar este vinho todos os meses.</p>':'';
+  const W=260,H=54,P=4,xs=l.map(h=>Date.parse(h.em)),ys=l.map(h=>h.med),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const X=x=>P+(x1===x0?0:(x-x0)/(x1-x0))*(W-2*P),Y=y=>H-P-(y1===y0?.5:(y-y0)/(y1-y0))*(H-2*P);
+  const pts=l.map((h,i)=>X(xs[i]).toFixed(1)+','+Y(ys[i]).toFixed(1)).join(' ');
+  const pct=(ys[ys.length-1]/ys[0]-1)*100;
+  return '<div class="hist"><p class="note"><b>Evolução</b> · '+(Math.abs(pct)<0.5?'estável':(pct>0?'▲ ':'▼ ')+Math.abs(pct).toFixed(0)+'%')+' desde '+dataPT(l[0].em)+'</p>'+
+    '<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="'+H+'" role="img" aria-label="Evolução do preço médio"><polyline fill="none" stroke="currentColor" stroke-width="2" points="'+pts+'"/>'+l.map((h,i)=>'<circle cx="'+X(xs[i]).toFixed(1)+'" cy="'+Y(ys[i]).toFixed(1)+'" r="2.5" fill="currentColor"><title>'+dataPT(h.em)+': '+eur2(h.med)+'</title></circle>').join('')+'</svg>'+
+    '<ul class="note">'+l.slice(-6).reverse().map(h=>'<li>'+dataPT(h.em)+' — '+eur2(h.med)+(h.n?' ('+h.n+' loja'+(h.n>1?'s':'')+')':'')+(h.auto?' · automática':'')+'</li>').join('')+'</ul></div>';
+}
+/* ---------- Inventário para o seguro (vista de impressão → PDF) ---------- */
+async function abrirInventario(){
+  U.inv={fotos:{},pronto:false};render();
+  const paths=ativos().map(v=>v.rotulo).filter(Boolean);
+  if(paths.length){try{const {data}=await sb.storage.from('rotulos').createSignedUrls(paths,3600);for(const x of data||[])if(x.signedUrl)U.inv.fotos[x.path]=x.signedUrl}catch(e){}}
+  U.inv.pronto=true;render();
+}
+const nomeTipo=t=>(TIPOS.find(x=>x[0]===t)||[])[1]||'';
+function vInventario(){
+  const l=ativos().slice().sort((a,b)=>valorUnit(b)*b.qtd-valorUnit(a)*a.qtd),vm=valorMercado(l),gar=l.reduce((s,v)=>s+(+v.qtd||0),0);
+  const hoje=new Date().toLocaleDateString('pt-PT',{day:'numeric',month:'long',year:'numeric'});
+  const linhas=l.map((v,i)=>{
+    const m=temMercado(v),pu=valorUnit(v),inc=(v.pfontes||[]).filter(o=>o.incluido),f=inc.slice(0,3);
+    const foto=v.rotulo&&U.inv.fotos[v.rotulo];
+    return '<tr><td>'+(i+1)+'</td><td class="ft">'+(foto?'<img src="'+esc(foto)+'" alt="">':'')+'</td><td><b>'+titulo(v)+'</b><br>'+esc([v.ano||'NV',v.formato,v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · '))+'</td><td class="n">'+esc(v.qtd)+'</td><td class="n">'+(pu?eur2(pu):'—')+'</td><td class="n"><b>'+(pu?eur2(pu*v.qtd):'—')+'</b></td><td class="src">'+
+      (m?'Mercado, '+dataPT(v.pem)+' — média de '+inc.length+' loja(s)'+(f.length?':<br>'+f.map(o=>esc(o.loja)+' '+eur2(o.preco)).join('<br>'):''):(+v.preco?'Preço de compra indicado':'Sem preço'))+'</td></tr>'}).join('');
+  return '<div class="inv"><div class="noprint acts"><button data-act="imprimir"'+(U.inv.pronto?'':' disabled')+'>'+(U.inv.pronto?'Imprimir / guardar PDF':'A preparar fotos…')+'</button><button class="ghost" data-act="fecharinv">Voltar</button></div>'+
+    '<h1>Inventário da garrafeira</h1><p>'+esc(sess&&sess.user.email||'')+' · '+hoje+'</p>'+
+    '<div class="invres"><div><b>'+eur2(vm.total)+'</b><span>valor total</span></div><div><b>'+gar+'</b><span>garrafas</span></div><div><b>'+l.length+'</b><span>vinhos</span></div></div>'+
+    '<table><thead><tr><th>#</th><th>Rótulo</th><th>Vinho</th><th class="n">Garrafas</th><th class="n">Preço/garrafa</th><th class="n">Total</th><th>Origem do preço</th></tr></thead><tbody>'+linhas+'</tbody>'+
+    '<tfoot><tr><td colspan="3">Total</td><td class="n">'+gar+'</td><td></td><td class="n"><b>'+eur2(vm.total)+'</b></td><td></td></tr></tfoot></table>'+
+    '<p class="note">Preço de mercado: média dos preços publicados em lojas online portuguesas para a mesma colheita e formato, lidos nas páginas das lojas na data indicada. '+(vm.semMercado?vm.semMercado+' vinho(s) sem preço de mercado: usado o preço de compra indicado'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum (não somado)':'')+'.':'')+'</p></div>';
+}
 const valorUnit=v=>(v.pmed!==''&&v.pmed!=null)?+v.pmed:(+v.preco||0);
 function valorMercado(l){let total=0,comMercado=0,semMercado=0,semNada=0;
   for(const v of l){const q=+v.qtd||0;if(v.pmed!==''&&v.pmed!=null){total+=q*v.pmed;comMercado++}else{semMercado++;if(+v.preco)total+=q*v.preco;else semNada++}}
@@ -213,7 +265,7 @@ function vTop(){
   const now=a.filter(v=>janela(v)[0]==='now').reduce((s,v)=>s+ +v.qtd,0),past=a.filter(v=>janela(v)[0]==='past').reduce((s,v)=>s+ +v.qtd,0);
   return '<div class="band"><div class="wrap"><h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+' · <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button>':'')+'</span>'+
   '<div class="top so">'+
-  '<div class="stats"><div class="stat"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></div><div class="stat"><b>'+now+'</b><span>prontas a beber</span></div><div class="stat"><b style="color:'+(past?'var(--rose)':'inherit')+'">'+past+'</b><span>passaram da janela</span></div><div class="stat"><b>'+eur(val)+'</b><span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></div></div></div>'+
+  '<div class="stats"><div class="stat"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></div><div class="stat"><b>'+now+'</b><span>prontas a beber</span></div><div class="stat"><b style="color:'+(past?'var(--rose)':'inherit')+'">'+past+'</b><span>passaram da janela</span></div><div class="stat"><b>'+eur(val)+'</b>'+(()=>{const e=evolucao(a,30);return e&&Math.abs(e.pct)>=0.5?'<small class="evo '+(e.pct>0?'sobe':'desce')+'" title="Comparado com os preços de há 30 dias, com as garrafas de hoje ('+e.usados+' vinhos com histórico)">'+(e.pct>0?'▲ ':'▼ ')+Math.abs(e.pct).toFixed(1)+'% em 30 dias</small>':''})()+'<span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></div></div></div>'+
   '</div></div>';
 }
 function vList(){
@@ -231,7 +283,7 @@ function vList2(){
   '<div class="chips">'+chipsT+'</div><div class="chips" style="margin:6px 0 16px">'+chipsJ+(()=>{const n=S.vinhos.filter(v=>+v.qtd>0&&semPreco(v)).length;return n||U.sp?'<button class="chip" data-act="semprec" aria-pressed="'+!!U.sp+'">Sem preço ('+n+')</button>':''})()+'</div>'+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
   '<div class="list">'+(items||'<div class="empty">'+(S.vinhos.length?'Nenhum vinho corresponde aos filtros.':'A garrafeira está vazia. Adiciona o primeiro vinho.')+'</div>')+'</div>'+
-  '<details class="note" style="padding-bottom:40px"><summary>Exportar / importar</summary><p>Copia o CSV para Excel, ou guarda o JSON como cópia de segurança.</p><div class="acts"><button class="ghost" data-act="csv">Copiar CSV</button><button class="ghost" data-act="json">Copiar JSON</button></div><p id="cpmsg"></p><textarea id="imp" placeholder="Cola aqui um JSON exportado para importar"></textarea><div class="acts"><button class="ghost" data-act="imp">Importar JSON</button></div></details></div>';
+  '<details class="note" style="padding-bottom:40px"><summary>Exportar / importar</summary><p>Copia o CSV para Excel, ou guarda o JSON como cópia de segurança.</p><div class="acts">'+(CLOUD&&sess?'<button data-act="inventario">Inventário para o seguro (PDF)</button>':'')+'<button class="ghost" data-act="csv">Copiar CSV</button><button class="ghost" data-act="json">Copiar JSON</button></div><p id="cpmsg"></p><textarea id="imp" placeholder="Cola aqui um JSON exportado para importar"></textarea><div class="acts"><button class="ghost" data-act="imp">Importar JSON</button></div></details></div>';
 }
 function f(k,l,t,extra){const v=U.draft[k];return '<label'+(extra?' class="'+extra+'"':'')+'>'+l+'<input data-d="'+k+'" '+(t?'type="'+t+'" inputmode="'+(t==='number'?'decimal':'text')+'"':'')+' value="'+esc(v)+'"></label>'}
 function vSheet(){
@@ -313,7 +365,7 @@ function vIA(d,novo){
       vCmp(d)+(tem?'<div class="nums"><div><span class="note">Mais barato</span><b>'+eur2(d.pmin)+'</b></div><div><span class="note">Média</span><b>'+eur2(d.pmed)+'</b></div><div><span class="note">Mais caro</span><b>'+eur2(d.pmax)+'</b></div></div><p class="note">'+fontes.filter(o=>o.incluido).length+' loja(s) da mesma colheita e formato.</p>'+cmp
         :'<p class="note">Não encontrei preços comparáveis (mesma colheita e formato) em lojas portuguesas.</p>')+
       (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')'+(fontes.some(o=>o.verificado)?' · ✓ = preço lido na página da loja':'')+'</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?(o.moeda&&o.moeda!=='EUR'?esc(Number(o.preco).toLocaleString('pt-PT',{minimumFractionDigits:2})+' '+o.moeda):eur2(o.preco))+(o.verificado?' <span title="Preço lido na página da loja">✓</span>':''):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.esgotado?' <span class="tag esg">esgotado</span>':'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
-      (novo?'<p class="note">Guarda a ficha para manter estes preços.</p>':'')+'</div>';
+      vHist(d)+(novo?'<p class="note">Guarda a ficha para manter estes preços.</p>':'')+'</div>';
   }
   return h;
 }
@@ -385,12 +437,13 @@ function render(){
   // Sem sessão, a página mostra só o login (nada da garrafeira: estante, números, ferramentas).
   if(CLOUD&&!sess){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vLogin();}
   else if(CLOUD&&!cloudReady){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vList();}
+  else if(U.inv)root.innerHTML=vInventario();
   else root.innerHTML=vTop()+vList()+vSheet();
   const o=document.getElementById('ord');if(o)o.value=U.ord;
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(fid==='q')el.setSelectionRange(el.value.length,el.value.length)}}
 }
 function openW(id){const v=S.vinhos.find(x=>x.id===id);if(!v)return;U.dup=null;U.dupOk=false;U.draft=JSON.parse(JSON.stringify(v));U.del=false;U.beber=null;U.ia=null;render()}
-function commit(){const d=U.draft;for(const k of CAMPOS_TXT)d[k]=capitalizar(d[k]);d.qtd=Math.max(0,parseInt(d.qtd)||0);for(const k of ['ano','de','ate'])d[k]=d[k]===''?'':parseInt(d[k])||'';d.preco=d.preco===''?'':Math.max(0,parseFloat(String(d.preco).replace(',','.'))||0);d.ex=false;const i=S.vinhos.findIndex(v=>v.id===d.id);if(i<0)S.vinhos.push(d);else S.vinhos[i]=d;save();const novas=d.log.filter(a=>!a.id);d.log.forEach(a=>{if(!a.id)a.id='pend'});cloud(async()=>{await gravarFoto(d);await pushWine(d,novas)})}
+function commit(){const d=U.draft;for(const k of CAMPOS_TXT)d[k]=capitalizar(d[k]);d.qtd=Math.max(0,parseInt(d.qtd)||0);for(const k of ['ano','de','ate'])d[k]=d[k]===''?'':parseInt(d[k])||'';d.preco=d.preco===''?'':Math.max(0,parseFloat(String(d.preco).replace(',','.'))||0);d.ex=false;const i=S.vinhos.findIndex(v=>v.id===d.id),ant=i<0?null:S.vinhos[i];if(d.pem&&d.pmed!==''&&d.pmed!=null&&(!ant||!ant.pem||d.pem>ant.pem)){const l=HIST[d.id]=HIST[d.id]||[];if(!l.some(h=>h.em===d.pem))l.push({em:d.pem,med:+d.pmed,min:+d.pmin,max:+d.pmax,n:(d.pfontes||[]).filter(o=>o.incluido).length})}if(i<0)S.vinhos.push(d);else S.vinhos[i]=d;save();const novas=d.log.filter(a=>!a.id);d.log.forEach(a=>{if(!a.id)a.id='pend'});cloud(async()=>{await gravarFoto(d);await pushWine(d,novas)})}
 
 root.addEventListener('input',e=>{const t=e.target;
   if(t.id==='q'){U.q=t.value;render();return}
@@ -408,6 +461,9 @@ root.addEventListener('click',async e=>{
   if(d.jan!==undefined){U.jan=d.jan;return render()}
   if(d.star){U.draft.nota=U.draft.nota===+d.star?0:+d.star;return render()}
   const a=d.act;
+  if(a==='inventario'){abrirInventario();return}
+  if(a==='fecharinv'){U.inv=null;return render()}
+  if(a==='imprimir'){window.print();return}
   if(a==='semprec'){U.sp=!U.sp;return render()}
   if(a==='novo'){U.dup=null;U.dupOk=false;U.draft=W({});U.del=false;U.beber=null;U.ia=null;return render()}
   if(a==='fechar'){U.draft=null;U.dup=null;U.dupOk=false;return render()}

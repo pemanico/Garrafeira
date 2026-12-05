@@ -92,3 +92,56 @@ create policy "rotulos: alterar os próprios" on storage.objects for update to a
   with check (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy "rotulos: apagar os próprios" on storage.objects for delete to authenticated
   using (bucket_id = 'rotulos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ---------------------------------------------------------------------------
+-- Histórico de preços: cada pesquisa com resultado fica guardada (app ou automática).
+create table if not exists public.precos_hist (
+  id bigint generated always as identity primary key,
+  vinho_id uuid not null references public.vinhos(id) on delete cascade,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  em timestamptz not null,
+  preco_min numeric(10,2), preco_medio numeric(10,2), preco_max numeric(10,2),
+  n int not null default 0,
+  auto boolean not null default false
+);
+create index if not exists precos_hist_vinho on public.precos_hist (vinho_id, em);
+create index if not exists precos_hist_user on public.precos_hist (user_id);
+alter table public.precos_hist enable row level security;
+create policy "histórico do próprio" on public.precos_hist for select to authenticated using (user_id = (select auth.uid()));
+alter table public.vinhos add column if not exists precos_auto_em timestamptz;
+
+create or replace function public.registar_preco() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.precos_em is not null and new.preco_medio is not null
+     and (tg_op = 'INSERT' or new.precos_em > coalesce(old.precos_em, '-infinity'::timestamptz)) then
+    insert into public.precos_hist (vinho_id, user_id, em, preco_min, preco_medio, preco_max, n, auto)
+    values (new.id, new.user_id, new.precos_em, new.preco_min, new.preco_medio, new.preco_max,
+            coalesce((select count(*) from jsonb_array_elements(coalesce(new.precos_fontes,'[]'::jsonb)) f where (f->>'incluido')::boolean), 0),
+            coalesce(new.precos_auto_em = new.precos_em, false));
+  end if;
+  return new;
+end $$;
+revoke execute on function public.registar_preco() from public, anon, authenticated;
+drop trigger if exists vinhos_registar_preco on public.vinhos;
+create trigger vinhos_registar_preco after insert or update of precos_em on public.vinhos
+  for each row execute function public.registar_preco();
+
+-- Atualização automática: todos os dias às 04:17 UTC a função "rotulo" atualiza até 5 vinhos
+-- com preço há mais de 30 dias (≈ uma pesquisa por vinho por mês).
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'garrafeira_cron', 'Código da atualização automática de preços')
+where not exists (select 1 from vault.secrets where name = 'garrafeira_cron');
+create or replace function public.cron_token_ok(t text) returns boolean
+language sql security definer set search_path = '' stable as $$
+  select exists (select 1 from vault.decrypted_secrets where name = 'garrafeira_cron' and decrypted_secret = t);
+$$;
+revoke execute on function public.cron_token_ok(text) from public, anon, authenticated;
+grant execute on function public.cron_token_ok(text) to service_role;
+-- (substituir <PROJETO> e <ANON_KEY>)
+-- select cron.schedule('garrafeira-precos', '17 4 * * *', $$
+--   select net.http_post(url := 'https://<PROJETO>.supabase.co/functions/v1/rotulo',
+--     headers := jsonb_build_object('content-type','application/json','authorization','Bearer <ANON_KEY>',
+--       'x-cron-token',(select decrypted_secret from vault.decrypted_secrets where name='garrafeira_cron')),
+--     body := '{"acao":"atualizar"}'::jsonb, timeout_milliseconds := 150000); $$);
