@@ -109,7 +109,19 @@ button.ghost.hb{min-height:32px;padding:2px 10px;color:#f6ece9;border-color:#e4c
 .inv table{width:100%;border-collapse:collapse;font-size:12.5px}.inv th,.inv td{border-bottom:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}
 .inv th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#555}.inv .n{text-align:right;white-space:nowrap}.inv tfoot td{border-top:2px solid #111;border-bottom:0;font-weight:600}
 .inv .ft{width:56px}.inv .ft img{width:52px;height:68px;object-fit:cover;border-radius:3px;display:block}.inv .src{font-size:11px;color:#444}.inv tr{break-inside:avoid}
-@media print{@page{size:A4;margin:12mm}body{background:#fff}.noprint{display:none!important}.inv{padding:0;max-width:none}}
+.inv{color-scheme:light;--ink:#111;--mute:#555;--rule:#ddd;--panel:#fff;--bg:#fff}.inv .note{color:#444}.inv .acts{margin-bottom:6px}
+body.inv-on{background:#fff;color-scheme:light}
+@media screen and (max-width:700px){
+ .inv{padding:16px 14px 40px}.inv h1{font-size:22px}.invres{gap:18px}.invres b{font-size:19px}
+ .inv thead{display:none}.inv table,.inv tbody,.inv tfoot{display:block}
+ .inv tr{display:grid;grid-template-columns:22px 56px minmax(0,1fr);column-gap:10px;padding:12px 0;border-bottom:1px solid #ddd}
+ .inv td{display:block;border:0;padding:1px 0;grid-column:3;text-align:left}
+ .inv td:first-child{grid-column:1;grid-row:1/span 5;color:#777}.inv td.ft{grid-column:2;grid-row:1/span 5}
+ .inv td.n{white-space:normal;text-align:left}.inv td[data-l]::before{content:attr(data-l) ": ";color:#666;font-size:12px}
+ .inv td.src{margin-top:4px}
+ .inv tfoot tr{grid-template-columns:minmax(0,1fr);border-top:2px solid #111;border-bottom:0}.inv tfoot td{grid-column:1;grid-row:auto;border:0;padding:2px 0}.inv tfoot td:first-child{color:#111;grid-row:auto}.inv tfoot .vazio{display:none}
+}
+@media print{@page{size:A4;margin:12mm}body,body.inv-on{background:#fff}.noprint{display:none!important}.inv{padding:0;max-width:none}.inv table{font-size:10.5px}.inv .src{font-size:9.5px}}
 .nav{display:none}
 @media (max-width:760px){
  .nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--panel);border-top:1px solid var(--rule);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around;align-items:flex-end;box-shadow:0 -4px 16px rgba(0,0,0,.06)}
@@ -303,13 +315,13 @@ function vInventario(){
   const linhas=l.map((v,i)=>{
     const m=temMercado(v),pu=valorUnit(v),inc=(v.pfontes||[]).filter(o=>o.incluido),f=inc.slice(0,3);
     const foto=v.rotulo&&U.inv.fotos[v.rotulo];
-    return '<tr><td>'+(i+1)+'</td><td class="ft">'+(foto?'<img src="'+esc(foto)+'" alt="">':'')+'</td><td><b>'+titulo(v)+'</b><br>'+esc([v.ano||'NV',v.formato,v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · '))+'</td><td class="n">'+esc(v.qtd)+'</td><td class="n">'+(pu?eur2(pu):'—')+'</td><td class="n"><b>'+(pu?eur2(pu*v.qtd):'—')+'</b></td><td class="src">'+
+    return '<tr><td>'+(i+1)+'</td><td class="ft">'+(foto?'<img src="'+esc(foto)+'" alt="">':'')+'</td><td><b>'+titulo(v)+'</b><br>'+esc([v.ano||'NV',v.formato,v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · '))+'</td><td class="n" data-l="Garrafas">'+esc(v.qtd)+'</td><td class="n" data-l="Preço/garrafa">'+(pu?eur2(pu):'—')+'</td><td class="n" data-l="Total"><b>'+(pu?eur2(pu*v.qtd):'—')+'</b></td><td class="src">'+
       (m?'Mercado, '+dataPT(v.pem)+' — média de '+inc.length+' loja(s)'+(f.length?':<br>'+f.map(o=>esc(o.loja)+' '+eur2(o.preco)).join('<br>'):''):(+v.preco?'Preço de compra indicado':'Sem preço'))+'</td></tr>'}).join('');
   return '<div class="inv"><div class="noprint acts"><button data-act="imprimir"'+(U.inv.pronto?'':' disabled')+'>'+(U.inv.pronto?'Imprimir / guardar PDF':'A preparar fotos…')+'</button><button class="ghost" data-act="fecharinv">Voltar</button></div>'+
     '<h1>Inventário da garrafeira</h1><p>'+esc(sess&&sess.user.email||'')+' · '+hoje+'</p>'+
     '<div class="invres"><div><b>'+eur2(vm.total)+'</b><span>valor total</span></div><div><b>'+gar+'</b><span>garrafas</span></div><div><b>'+l.length+'</b><span>vinhos</span></div></div>'+
     '<table><thead><tr><th>#</th><th>Rótulo</th><th>Vinho</th><th class="n">Garrafas</th><th class="n">Preço/garrafa</th><th class="n">Total</th><th>Origem do preço</th></tr></thead><tbody>'+linhas+'</tbody>'+
-    '<tfoot><tr><td colspan="3">Total</td><td class="n">'+gar+'</td><td></td><td class="n"><b>'+eur2(vm.total)+'</b></td><td></td></tr></tfoot></table>'+
+    '<tfoot><tr><td colspan="3">Total</td><td class="n" data-l="Garrafas">'+gar+'</td><td class="vazio"></td><td class="n" data-l="Valor"><b>'+eur2(vm.total)+'</b></td><td class="vazio"></td></tr></tfoot></table>'+
     '<p class="note">Preço de mercado: média dos preços publicados em lojas online portuguesas para a mesma colheita e formato, lidos nas páginas das lojas na data indicada. '+(vm.semMercado?vm.semMercado+' vinho(s) sem preço de mercado: usado o preço de compra indicado'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum (não somado)':'')+'.':'')+'</p></div>';
 }
 const valorUnit=v=>(v.pmed!==''&&v.pmed!=null)?+v.pmed:(+v.preco||0);
@@ -511,6 +523,7 @@ function render(){
   else if(U.inv)root.innerHTML=vInventario();
   else root.innerHTML=vTop()+vList()+vSheet()+vNav();
   document.body.classList.toggle('comnav',!!(CLOUD&&sess&&!U.inv));
+  document.body.classList.toggle('inv-on',!!U.inv);
   const o=document.getElementById('ord');if(o)o.value=U.ord;
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(fid==='q')el.setSelectionRange(el.value.length,el.value.length)}}
 }
