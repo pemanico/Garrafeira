@@ -185,6 +185,38 @@ async function identificar(motor: Motor, imagem: string, mediaType: string) {
   return { ...extrairJSON(textoClaude(c)), motor };
 }
 
+/* ---------------- Janela de consumo (estimativa) ---------------- */
+const pedidoJanela = (v: Record<string, unknown>) =>
+  "Vinho: " + [v.produtor, v.nome].filter(Boolean).join(" · ") + ", colheita " + (v.ano || "não datada (NV)") +
+  (v.tipo ? ", " + v.tipo : "") + (v.regiao ? ", " + v.regiao : "") + (v.castas ? ", castas " + v.castas : "") + (v.formato ? ", " + v.formato : "") + ".\n" +
+  "Estima a janela de consumo ideal (ano a partir do qual está bom para beber e ano até ao qual se mantém no auge), " +
+  "com base no que sabes deste vinho e do que críticos e produtor recomendam para esta colheita ou colheitas parecidas. " +
+  "Se não conheces o vinho, estima pelo estilo, região, castas e gama de preço, e baixa a confiança.\n" +
+  'Responde SÓ com este JSON: {"de": 2024, "ate": 2035, "confianca": "alta|media|baixa", "base": "uma frase curta em português de Portugal a explicar"}';
+
+async function estimarJanela(v: Record<string, unknown>) {
+  const falharam: string[] = [];
+  for (const m of disponiveis().filter((x) => LLMS.includes(x)).sort((a, b) => ["gemini", "claude", "grok"].indexOf(a) - ["gemini", "claude", "grok"].indexOf(b))) {
+    try {
+      const txt = m === "gemini" ? (await gemini([{ text: pedidoJanela(v) }], false, "low")).texto
+        : m === "grok" ? (await grok([{ type: "input_text", text: pedidoJanela(v) }], false, "low")).texto
+        : textoClaude(await claude({ max_tokens: 400, messages: [{ role: "user", content: pedidoJanela(v) }] }));
+      const j = extrairJSON(txt);
+      const ano = v.ano ? parseInt(String(v.ano)) : null;
+      const agora = new Date().getFullYear();
+      let de = parseInt(j.de), ate = parseInt(j.ate);
+      if (!Number.isFinite(de) || !Number.isFinite(ate)) throw new Error("resposta sem anos");
+      // Limites de bom senso: não antes da colheita, não mais de 80 anos depois, 'até' ≥ 'de'.
+      const min = ano || agora - 2, max = (ano || agora) + 80;
+      de = Math.min(Math.max(de, min), max); ate = Math.min(Math.max(ate, de), max);
+      return { de, ate, confianca: String(j.confianca || "media"), base: String(j.base || "").slice(0, 300), motor: m, falharam };
+    } catch (e) {
+      falharam.push(m + ": " + String((e as Error).message || e).slice(0, 120));
+    }
+  }
+  throw new Error("Nenhum motor conseguiu estimar a janela. " + falharam.join(" · "));
+}
+
 /* ---------------- Preços ---------------- */
 const pedidoPrecos = (v: Record<string, unknown>, desc: string) =>
   "Procura o preço de venda atual deste vinho em lojas online PORTUGUESAS (garrafeiras, supermercados, " +
@@ -482,6 +514,14 @@ Deno.serve(async (req) => {
         }
       }
       throw new Error("Nenhum motor conseguiu ler o rótulo. " + falharam.map((f) => f.erro).join(" · "));
+    }
+    if (b.acao === "janela") {
+      const v = b.vinho || {};
+      if (!v.produtor && !v.nome) return json(req, { erro: "Preciso pelo menos do produtor ou do nome do vinho." }, 400);
+      const t0 = Date.now();
+      const out = await estimarJanela(v);
+      console.log(JSON.stringify({ acao: "janela", ms: Date.now() - t0, motor: out.motor, de: out.de, ate: out.ate, confianca: out.confianca, falharam: out.falharam }));
+      return json(req, out);
     }
     if (b.acao === "precos") {
       const v = b.vinho || {};

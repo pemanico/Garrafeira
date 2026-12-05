@@ -145,3 +145,6 @@ grant execute on function public.cron_token_ok(text) to service_role;
 --     headers := jsonb_build_object('content-type','application/json','authorization','Bearer <ANON_KEY>',
 --       'x-cron-token',(select decrypted_secret from vault.decrypted_secrets where name='garrafeira_cron')),
 --     body := '{"acao":"atualizar"}'::jsonb, timeout_milliseconds := 150000); $$);
+
+-- Janela de consumo sugerida por IA: explicação da estimativa (vazio = definida à mão).
+alter table public.vinhos add column if not exists janela_auto text;
