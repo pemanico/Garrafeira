@@ -217,6 +217,42 @@ async function estimarJanela(v: Record<string, unknown>) {
   throw new Error("Nenhum motor conseguiu estimar a janela. " + falharam.join(" · "));
 }
 
+/* ---------------- Que garrafa abrir para esta refeição ---------------- */
+type VinhoCave = { id: string; produtor?: string; nome?: string; ano?: number | string | null; tipo?: string; regiao?: string; castas?: string; formato?: string; qtd?: number; de?: number | null; ate?: number | null; valor?: number | null };
+
+const pedidoHarmonizar = (refeicao: string, l: VinhoCave[], ano: number) =>
+  "És um escanção. O dono desta garrafeira vai comer: \"" + refeicao + "\".\n" +
+  "Garrafas que tem (id | vinho | colheita | tipo | região | castas | janela de consumo | valor por garrafa):\n" +
+  l.map((v) => [v.id, [v.produtor, v.nome].filter(Boolean).join(" · "), v.ano || "NV", v.tipo || "", v.regiao || "", v.castas || "",
+    (v.de || v.ate) ? (v.de || "?") + "–" + (v.ate || "?") : "sem janela", v.valor ? Math.round(v.valor) + " €" : "?"].join(" | ")).join("\n") +
+  "\n\nEstamos em " + ano + ". Escolhe até 3 garrafas DESTA LISTA para esta refeição, da melhor para a pior. " +
+  "Critérios: harmonização com o prato (peso, acidez, taninos, intensidade); preferir vinhos dentro da janela ou que já passaram dela " +
+  "(beber antes que piorem); evitar vinhos ainda muito novos para a janela; não gastar um vinho caro num prato simples se houver alternativa boa. " +
+  "Se nenhuma servir bem, diz isso em 'nota' e sugere que estilo comprar.\n" +
+  'Responde SÓ com este JSON: {"sugestoes":[{"id":"<id da lista>","porque":"1–2 frases em português de Portugal","servir":"temperatura e se decantar, curto"}],"nota":""}';
+
+async function harmonizar(refeicao: string, l: VinhoCave[]) {
+  const falharam: string[] = [];
+  const ids = new Set(l.map((v) => v.id));
+  const txtP = pedidoHarmonizar(refeicao, l, new Date().getFullYear());
+  for (const m of disponiveis().filter((x) => LLMS.includes(x)).sort((a, b) => ["gemini", "claude", "grok"].indexOf(a) - ["gemini", "claude", "grok"].indexOf(b))) {
+    try {
+      const txt = m === "gemini" ? (await gemini([{ text: txtP }], false, "low")).texto
+        : m === "grok" ? (await grok([{ type: "input_text", text: txtP }], false, "low")).texto
+        : textoClaude(await claude({ max_tokens: 900, messages: [{ role: "user", content: txtP }] }));
+      const j = extrairJSON(txt);
+      // Só garrafas que existem mesmo na garrafeira, sem repetir, no máximo 3.
+      const vistos = new Set<string>();
+      const sugestoes = (Array.isArray(j.sugestoes) ? j.sugestoes : []).filter((x: any) => x && ids.has(String(x.id)) && !vistos.has(String(x.id)) && vistos.add(String(x.id)))
+        .slice(0, 3).map((x: any) => ({ id: String(x.id), porque: String(x.porque || "").slice(0, 400), servir: String(x.servir || "").slice(0, 160) }));
+      return { sugestoes, nota: String(j.nota || "").slice(0, 400), motor: m, falharam };
+    } catch (e) {
+      falharam.push(m + ": " + String((e as Error).message || e).slice(0, 120));
+    }
+  }
+  throw new Error("Nenhum motor conseguiu sugerir. " + falharam.join(" · "));
+}
+
 /* ---------------- Preços ---------------- */
 const pedidoPrecos = (v: Record<string, unknown>, desc: string) =>
   "Procura o preço de venda atual deste vinho em lojas online PORTUGUESAS (garrafeiras, supermercados, " +
@@ -514,6 +550,16 @@ Deno.serve(async (req) => {
         }
       }
       throw new Error("Nenhum motor conseguiu ler o rótulo. " + falharam.map((f) => f.erro).join(" · "));
+    }
+    if (b.acao === "harmonizar") {
+      const refeicao = String(b.refeicao || "").trim().slice(0, 300);
+      const l = (Array.isArray(b.vinhos) ? b.vinhos : []).slice(0, 200) as VinhoCave[];
+      if (!refeicao) return json(req, { erro: "Diz o que vais comer." }, 400);
+      if (!l.length) return json(req, { erro: "Não há garrafas em stock." }, 400);
+      const t0 = Date.now();
+      const out = await harmonizar(refeicao, l);
+      console.log(JSON.stringify({ acao: "harmonizar", ms: Date.now() - t0, motor: out.motor, n: out.sugestoes.length, falharam: out.falharam }));
+      return json(req, out);
     }
     if (b.acao === "janela") {
       const v = b.vinho || {};
