@@ -39,6 +39,7 @@ h2{font:500 24px/1.2 Fraunces,Georgia,serif;margin:0 0 6px}
 .btl.dim{opacity:.22}
 .rack .cap{font-size:13px;color:#e4cfd2;margin:0 0 8px}
 .stats{display:grid;gap:14px}
+button.stat{display:block;text-align:left;background:none;border:0;padding:6px 8px;margin:-6px -8px;border-radius:12px;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button.stat:hover,button.stat:focus-visible{background:rgba(255,255,255,.08)}button.stat:active{background:rgba(255,255,255,.14)}
 .stat b{display:block;font:700 clamp(30px,4vw,42px)/1 Fraunces,Georgia,serif;white-space:nowrap}
 .stat span{font-size:14px;color:#e4cfd2}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:#e4cfd2;margin-top:8px}
@@ -408,10 +409,13 @@ function vTop(){
   const a=ativos(),gar=a.reduce((s,v)=>s+(+v.qtd||0),0);
   // Valor da garrafeira a preços de mercado (média das lojas); sem preço de mercado, usa o preço pago.
   const vm=valorMercado(a),val=vm.total;
-  const now=a.filter(v=>janela(v)[0]==='now').reduce((s,v)=>s+ +v.qtd,0),past=a.filter(v=>janela(v)[0]==='past').reduce((s,v)=>s+ +v.qtd,0);
+  const now=a.filter(v=>janela(v)[0]==='now').reduce((s,v)=>s+ +v.qtd,0),past=a.filter(v=>janela(v)[0]==='past').reduce((s,v)=>s+ +v.qtd,0),guardar=a.filter(v=>janela(v)[0]==='keep').reduce((s,v)=>s+ +v.qtd,0);
   return '<div class="band"><div class="wrap"><h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+'<span class="hbw"> · <button class="ghost hb" data-act="tema" title="Mudar tema (automático, claro, escuro)">'+ICTEMA[temaAtual()]+' '+TEMAS[temaAtual()]+'</button> <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button></span>':'')+'</span>'+
   '<div class="top so">'+
-  '<div class="stats"><div class="stat"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></div><div class="stat"><b>'+now+'</b><span>prontas a beber</span></div><div class="stat"><b style="color:'+(past?'var(--rose)':'inherit')+'">'+past+'</b><span>passaram da janela</span></div><div class="stat"><b>'+eur(val)+'</b>'+(()=>{const e=evolucao(a,30);return e&&Math.abs(e.pct)>=0.5?'<small class="evo '+(e.pct>0?'sobe':'desce')+'" title="Comparado com os preços de há 30 dias, com as garrafas de hoje ('+e.usados+' vinhos com histórico)">'+(e.pct>0?'▲ ':'▼ ')+Math.abs(e.pct).toFixed(1)+'% em 30 dias</small>':''})()+'<span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></div></div></div>'+
+  '<div class="stats"><button class="stat" data-vista="todos"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></button><button class="stat" data-vista="urgencia"><b>'+now+'</b><span>prontas a beber</span></button>'+
+  // Só se mostra "passaram da janela" quando há alguma; senão, as que estão a guardar.
+  (past?'<button class="stat" data-vista="urgencia"><b style="color:var(--rose)">'+past+'</b><span>passaram da janela</span></button>':'<button class="stat" data-vista="urgencia"><b>'+guardar+'</b><span>a guardar</span></button>')+
+  '<button class="stat" data-vista="valor"><b>'+eur(val)+'</b>'+(()=>{const e=evolucao(a,30);return e&&Math.abs(e.pct)>=0.5?'<small class="evo '+(e.pct>0?'sobe':'desce')+'" title="Comparado com os preços de há 30 dias, com as garrafas de hoje ('+e.usados+' vinhos com histórico)">'+(e.pct>0?'▲ ':'▼ ')+Math.abs(e.pct).toFixed(1).replace('.',',')+'% em 30 dias</small>':''})()+'<span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></button></div></div>'+
   '</div></div>';
 }
 function vList(){
