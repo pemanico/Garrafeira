@@ -165,6 +165,8 @@ body.inv-on{background:#fff;color-scheme:light}
 .trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}.trio>div{display:flex;flex-direction:column;gap:6px}.trio>div span{font-size:13px;color:var(--mute)}.trio>div b{font-size:18px;padding:10px 0}
 .cmpf{display:grid;grid-template-columns:1fr auto;gap:10px;margin:6px 0 14px}.cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:default}.cmpb{display:flex;gap:6px;flex:none}.cmpb button{min-height:38px;padding:4px 12px}
 .band .wrap{position:relative}.sino{position:absolute;top:-6px;right:12px;background:transparent;border:0;color:#f6ece9;padding:8px;min-height:44px;min-width:44px;cursor:pointer;border-radius:50%}.sino:hover{background:rgba(255,255,255,.12)}.sino b{position:absolute;top:2px;right:0;background:#e8b04b;color:#2a1418;font:700 11px/18px system-ui,sans-serif;min-width:18px;height:18px;border-radius:9px;padding:0 4px;text-align:center}.band h1{padding-right:52px}
+.mapawrap{max-width:460px;margin:4px auto 14px}.mapa{width:100%;height:auto;display:block}.mapa .terra{fill:var(--panel);stroke:var(--rule);stroke-width:1.5}.mapa .ilhas rect{fill:var(--panel);stroke:var(--rule)}
+.mapa .rg{cursor:pointer}.mapa .rg circle{fill:var(--mute);opacity:.25}.mapa .rg.tem circle{fill:light-dark(var(--wine),#a3405f);opacity:.9}.mapa .rg.sel circle{fill:#c9862f;opacity:1}.mapa .rn{fill:#fff;font:700 13px system-ui,sans-serif;text-anchor:middle;pointer-events:none}.mapa .rl{fill:var(--ink);font:600 12px system-ui,sans-serif}.mapa .rg:not(.tem) .rl{fill:var(--mute);font-weight:400}
 .qstep{display:flex;align-items:center;gap:12px;margin:0 0 14px}.qstep b{font-size:28px;min-width:2ch;text-align:center}.qstep button{min-width:52px;min-height:52px;font-size:24px;padding:0}.rapido{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px 12px}
 .mau{color:var(--rose)}.bom{color:#2e7d4f}.guarda{color:var(--mute)}
 .wine.so .wl{min-width:0}.wx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
@@ -396,6 +398,45 @@ async function lote(tipo){
     :'Colheitas: '+r.com+' de '+r.total+' vinhos com uma colheita mais recente à venda'+(r.falhas?'; '+r.falhas+' falharam ('+r.erro+')':'')+'.';
   render();
 }
+/* ---------- Regiões vinícolas (mapa) ---------- */
+// Centro aproximado de cada região (lat, lon) e como reconhecê-la no texto da região, produtor ou tipo.
+const REGIOES=[
+  ['minho','Vinho Verde',41.65,-8.35,/vinho verde|\bminho|moncao|melgaco|vinhos verdes/],
+  ['tras','Trás-os-Montes',41.72,-7.05,/tras.os.montes|transmontano|chaves|valpacos|planalto mirandes/],
+  ['douro','Douro e Porto',41.16,-7.55,/douro|duriense|\bporto\b/],
+  ['tavora','Távora-Varosa',40.95,-7.78,/tavora|varosa|terras de cister/],
+  ['beira','Beira Interior',40.45,-7.1,/beira interior|terras da beira|castelo rodrigo|pinhel|cova da beira/],
+  ['dao','Dão',40.55,-7.92,/\bdao\b|terras do dao|lafoes/],
+  ['bairrada','Bairrada',40.42,-8.48,/bairrada|beira atlantico/],
+  ['lisboa','Lisboa',39.12,-9.18,/lisboa|colares|bucelas|carcavelos|alenquer|arruda|torres vedras|obidos|encostas d.aire|estremadura/],
+  ['tejo','Tejo',39.3,-8.45,/\btejo\b|ribatej/],
+  ['setubal','Península de Setúbal',38.55,-8.85,/setubal|palmela|peninsula/],
+  ['alentejo','Alentejo',38.45,-7.7,/alentej|portalegre|borba|evora|redondo|reguengos|vidigueira|moura|granja|amareleja/],
+  ['algarve','Algarve',37.15,-8.15,/algarve|lagoa|lagos|portimao|tavira/],
+  ['madeira','Madeira',null,null,/madeira/],
+  ['acores','Açores',null,null,/acores|azores|\bpico\b|graciosa|biscoitos/]];
+const semAc=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function regiaoDe(v){
+  const pais=semAc(v.pais);if(pais&&!/portugal/.test(pais))return 'fora';
+  const t=semAc(v.regiao);for(const r of REGIOES)if(r[4].test(t))return r[0];
+  if(v.tipo==='porto')return 'douro';if(v.tipo==='madeira')return 'madeira';
+  return '';
+}
+// Contorno simplificado de Portugal continental (lon, lat).
+const PT=[[-8.87,41.87],[-8.64,42.05],[-8.26,42.15],[-8.08,42.0],[-7.9,41.87],[-7.6,41.86],[-7.2,41.88],[-6.9,41.95],[-6.6,41.96],[-6.55,41.67],[-6.2,41.58],[-6.3,41.4],[-6.65,41.25],[-6.85,41.0],[-6.8,40.85],[-6.85,40.55],[-6.95,40.25],[-6.9,39.95],[-7.0,39.67],[-7.5,39.66],[-7.3,39.45],[-7.2,39.2],[-7.0,39.0],[-7.2,38.75],[-7.3,38.45],[-7.1,38.2],[-6.95,38.2],[-7.25,37.95],[-7.5,37.55],[-7.41,37.18],[-7.9,37.0],[-8.3,37.08],[-8.67,37.1],[-8.95,37.0],[-8.99,37.02],[-8.8,37.4],[-8.8,37.9],[-8.87,37.95],[-8.75,38.3],[-8.9,38.48],[-9.2,38.42],[-9.1,38.65],[-9.5,38.78],[-9.42,39.0],[-9.38,39.36],[-9.07,39.6],[-8.9,40.0],[-8.87,40.15],[-8.75,40.64],[-8.68,41.15],[-8.78,41.5],[-8.84,41.7]];
+const px=lon=>(lon+9.75)*100,py=lat=>(42.3-lat)*130;
+function mapaRegioes(por){
+  const max=Math.max(1,...REGIOES.map(r=>nGar(por[r[0]]||[])));
+  const bolha=(k,nome,x,y)=>{const l=por[k]||[],n=nGar(l),sel=U.sel===k,r=n?9+17*Math.sqrt(n/max):5;
+    const esq=k==='tavora'||k==='lisboa';
+    return '<g class="rg'+(n?' tem':'')+(sel?' sel':'')+'" data-act="regiao" data-sel="'+k+'" role="button" tabindex="0" aria-label="'+esc(nome)+': '+plural(n,'garrafa','garrafas')+'"><circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'"/>'+(n?'<text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" class="rn">'+n+'</text>':'')+
+      '<text x="'+(esq?x-r-4:x+r+4).toFixed(1)+'" y="'+(y+4).toFixed(1)+'" class="rl"'+(esq?' text-anchor="end"':'')+'>'+esc(nome)+'</text></g>'};
+  const cont=REGIOES.filter(r=>r[2]!=null).sort((x,y)=>nGar(por[x[0]]||[])-nGar(por[y[0]]||[])).map(r=>bolha(r[0],r[1],px(r[3]),py(r[2]))).join('');
+  return '<svg class="mapa" viewBox="0 0 470 700" role="img" aria-label="Mapa de Portugal com as garrafas por região">'+
+    '<path class="terra" d="M'+PT.map(([lo,la])=>px(lo).toFixed(1)+','+py(la).toFixed(1)).join('L')+'Z"/>'+
+    '<g class="ilhas"><rect x="8" y="560" width="150" height="56" rx="8"/><rect x="8" y="626" width="150" height="56" rx="8"/></g>'+
+    bolha('acores','Açores',30,588)+bolha('madeira','Madeira',30,654)+cont+'</svg>';
+}
 /* ---------- Alertas ---------- */
 // O que pede atenção: sem preço atual (pôr à mão), janela a fechar ou passada, variações fortes de preço, preços à mão antigos.
 function alertas(){
@@ -518,7 +559,7 @@ function vTop(){
   const nAl=CLOUD&&sess?nAlertas():0;
   return '<div class="band"><div class="wrap">'+(CLOUD&&sess?'<button class="sino" data-vista="alertas" aria-label="Alertas'+(nAl?' ('+nAl+')':'')+'" title="Alertas"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.4A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'+(nAl?'<b>'+(nAl>99?'99+':nAl)+'</b>':'')+'</button>':'')+'<h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+'<span class="hbw"> · <button class="ghost hb" data-act="tema" title="Mudar tema (automático, claro, escuro)">'+ICTEMA[temaAtual()]+' '+TEMAS[temaAtual()]+'</button> <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button></span>':'')+'</span>'+
   '<div class="top so">'+
-  '<div class="stats"><button class="stat" data-vista="todos"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></button><button class="stat" data-vista="urgencia"><b>'+now+'</b><span>prontas a beber</span></button>'+
+  '<div class="stats"><button class="stat" data-vista="regioes"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></button><button class="stat" data-vista="urgencia"><b>'+now+'</b><span>prontas a beber</span></button>'+
   // Só se mostra "passaram da janela" quando há alguma; senão, as que estão a guardar.
   (past?'<button class="stat" data-vista="urgencia"><b style="color:var(--rose)">'+past+'</b><span>passaram da janela</span></button>':'<button class="stat" data-vista="urgencia"><b>'+guardar+'</b><span>a guardar</span></button>')+
   '<button class="stat" data-vista="valor"><b>'+eur(val)+'</b>'+(()=>{const e=evolucao(a,30);return e&&Math.abs(e.pct)>=0.5?'<small class="evo '+(e.pct>0?'sobe':'desce')+'" title="Comparado com os preços de há 30 dias, com as garrafas de hoje ('+e.usados+' vinhos com histórico)">'+(e.pct>0?'▲ ':'▼ ')+Math.abs(e.pct).toFixed(1).replace('.',',')+'% em 30 dias</small>':''})()+'<span>valor da garrafeira'+(vm.semMercado?' <span title="'+vm.semMercado+' vinho(s) sem preço de mercado: conta o preço pago'+(vm.semNada?'; '+vm.semNada+' sem preço nenhum':'')+'">· '+vm.comMercado+'/'+a.length+' a preço de mercado</span>':' a preços de mercado')+'</span></button></div></div>'+
@@ -600,6 +641,16 @@ const VISTAS={
     const mostrar=sel?[sel]:ks.slice().reverse();
     return cabV('Colheita',sel?'Colheita '+sel+' · toca de novo para ver todas':'Toca numa barra para ver só essa colheita')+hist+
       mostrar.map(k=>'<h3 class="sec">'+k+' <span>'+plural(nGar(por[k]),'garrafa','garrafas')+'</span></h3><div class="list">'+por[k].sort((x,y)=>(x.produtor||'').localeCompare(y.produtor||'','pt')).map(v=>linha(v,esc([v.regiao,nomeTipo(v.tipo)].filter(Boolean).join(' · ')))).join('')+'</div>').join('');
+  },
+  regioes(){
+    const a=ativos(),por={};a.forEach(v=>{const k=regiaoDe(v)||'sem';(por[k]=por[k]||[]).push(v)});
+    const nome=k=>k==='sem'?'Sem região':k==='fora'?'Fora de Portugal':(REGIOES.find(r=>r[0]===k)||[,k])[1];
+    const ks=Object.keys(por).sort((x,y)=>(x==='sem')-(y==='sem')||nGar(por[y])-nGar(por[x]));
+    return cabV('Por região',plural(nGar(a),'garrafa','garrafas')+' em '+plural(ks.filter(k=>k!=='sem'&&k!=='fora').length,'região','regiões')+' · toca numa região')+
+      '<div class="mapawrap">'+mapaRegioes(por)+'</div>'+
+      '<div class="prods">'+ks.map(k=>{const l=por[k],ab=U.sel===k,val=l.reduce((s,v)=>s+valorUnit(v)*v.qtd,0);
+        return '<div class="prod'+(ab?' ab':'')+'" id="reg-'+k+'"><button class="ph" data-sel="'+esc(k)+'" aria-expanded="'+ab+'"><b>'+esc(nome(k))+'</b><span>'+plural(nGar(l),'garrafa','garrafas')+' · '+plural(l.length,'vinho','vinhos')+(val?' · '+eur(val):'')+'</span><i>'+(ab?'−':'+')+'</i></button>'+
+          (ab?(k==='sem'?'<p class="note">Abre a ficha e preenche a região para aparecerem no mapa.</p>':'')+'<div class="list">'+l.sort((x,y)=>(x.produtor+x.nome).localeCompare(y.produtor+y.nome,'pt')).map(v=>linha(v,esc([v.regiao,janela(v)[1]].filter(Boolean).join(' · ')))).join('')+'</div>':'')+'</div>'}).join('')+'</div>';
   },
   produtor(){
     const a=ativos(),por={};a.forEach(v=>{const k=(v.produtor||'Sem produtor').trim();(por[k]=por[k]||[]).push(v)});
@@ -852,7 +903,7 @@ root.addEventListener('click',async e=>{
   if(d.open)return openW(d.open);
   if(d.tipo!==undefined){U.tipo=d.tipo;return render()}
   if(d.vista!==undefined){U.vista=d.vista;U.sel=null;U.q='';render();irVista();return}
-  if(d.sel!==undefined){U.sel=String(U.sel)===d.sel?null:d.sel;return render()}
+  if(d.sel!==undefined){U.sel=String(U.sel)===d.sel?null:d.sel;render();if(d.act==='regiao'&&U.sel){const el=document.getElementById('reg-'+U.sel);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}return}
   if(d.vmodo!==undefined){U.vmodo=d.vmodo;return render()}
   if(d.pct!==undefined){try{localStorage.setItem('garrafeira-venda',d.pct)}catch(e){}return render()}
   if(d.itipo!==undefined){U.invf.tipo=d.itipo;return render()}
