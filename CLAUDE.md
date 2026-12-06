@@ -17,7 +17,7 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 | `supabase/functions/rotulo/` | Edge Function (Deno): `index.ts` (HTTP + motores), `precos.ts` (filtros/médias, lógica pura), `lojas.ts` (ler preço/stock/moeda de páginas de lojas, corresponder nome, lógica pura). |
 
 ### Base de dados
-- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5, `colheitas_fontes`/`colheitas_em` (ofertas de outras colheitas do mesmo vinho), `preco_lanc`/`lanc_fonte`/`lanc_info`/`lanc_em` (preço de lançamento; `lanc_info` vazio = à mão). Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
+- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5, `colheitas_fontes`/`colheitas_em` (ofertas de outras colheitas do mesmo vinho), `preco_lanc`/`lanc_fonte`/`lanc_info`/`lanc_em` (preço de lançamento; `lanc_info` vazio = à mão), `preco_manual`/`preco_manual_em` (preço atual à mão, usado só sem preço de mercado). Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
 - `aberturas`: garrafas abertas (data, nota de prova).
 - `compras` (RLS "compras do próprio"): lista de vinhos para comprar (`texto`, `ano` tirado do texto, `preco_alvo`).
 - `precos_hist`: um ponto por pesquisa com resultado; escrito por trigger `registar_preco` (só quando `precos_em` avança). RLS só select.
@@ -40,6 +40,8 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 ### App (index.html)
 - Início: 4 números clicáveis (garrafas, prontas, a guardar/passaram, valor) + cartões: Que garrafa abrir?, Urgência de beber, Colheita, Produtor, Pontuação, Valor de mercado; "Ver todos". Estado: `U.vista`, `U.sel`, `U.vmodo`.
 - Ficha: foto do rótulo (miniatura), ler rótulo, pesquisar preços (Google), histórico de preços (gráfico), janela sugerida, aviso de vinho repetido (produtor+nome+colheita+formato) com "somar garrafas".
+- Preço atual: `atual(v)` = média de mercado, senão `preco_manual`; usado no valor, valorização e troca. Sem mercado, o trio mostra "Atual, à mão" editável.
+- Alertas (cartão `alertas`, 1.º no início; `alertas()`): sem preço atual, janela passada/último ano, variação ≥20% entre as duas últimas pesquisas, preço à mão com +6 meses, quota SerpApi <30.
 - "Para comprar" (cartão `compras`, 2.º no início): adicionar texto + "pagar até", link de preços (Wine-Searcher), "Comprei" tira da lista e abre uma ficha nova já preenchida (nome, colheita, preço pago = preço alvo). Estado em `COMPRAS`.
 - Inventário para o seguro (vista de impressão → PDF, ícone PDF), com filtros próprios (`U.invf`).
 - Menu de baixo no telemóvel (≤760px): Garrafeira, Beber, ＋ (câmara), Inventário, Conta (sem preço, janelas em falta, exportar, tema, palavra-passe, sair).

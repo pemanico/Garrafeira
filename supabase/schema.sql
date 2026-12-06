@@ -178,3 +178,7 @@ create policy "compras do próprio" on public.compras
   for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
+
+-- Preço atual posto à mão quando a pesquisa não encontra preço de mercado (o de mercado ganha quando existir).
+alter table public.vinhos add column if not exists preco_manual numeric(10,2);
+alter table public.vinhos add column if not exists preco_manual_em timestamptz;
