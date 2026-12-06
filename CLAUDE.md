@@ -11,7 +11,9 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 
 | Peça | O quê |
 |---|---|
-| `index.html` | App inteira num ficheiro (HTML + CSS + JS, sem build). supabase-js 2.45.4 UMD por jsdelivr. PWA (`manifest.webmanifest`, `icons/`). |
+| `index.html` | Só a casca: head, `#root`, e os `<script>` por ordem. supabase-js 2.45.4 UMD por jsdelivr. PWA (`manifest.webmanifest`, `icons/`). |
+| `css/app.css` | Todo o CSS. |
+| `js/*.js` | A app, em scripts clássicos (sem módulos nem build) que partilham o âmbito global; **a ordem importa** e está no `index.html`: `estado` (tipos, `W`, `S`) → `nuvem` (Supabase, linhas↔vinhos, login, `esc`/`eur`, `U`, janela, `atual`) → `servicos` (inventário, janela IA, colheitas, valorização, trio, troca, lotes) → `regioes` (mapa) → `alertas` (alertas + compras) → `tema` (tema + "Que garrafa abrir?") → `vistas` (menu, cabeçalho, início, lista, `VISTAS`, `vSheet`) → `ficha` (capitalizar, repetidos, foto, ler rótulo, preços) → `app` (render, navegação/histórico, `commit`, eventos, sessão — corre por último). Código que corre ao carregar só pode usar o que já foi carregado antes. Não usar nomes globais que existam em `window`. |
 | `config.js` | URL da Supabase + anon key (pública por desenho; a proteção é o RLS). |
 | `supabase/schema.sql` | Esquema completo e idempotente (tabelas, RLS, Storage, histórico, cron). |
 | `supabase/functions/rotulo/` | Edge Function (Deno): `index.ts` (HTTP + motores), `precos.ts` (filtros/médias, lógica pura), `lojas.ts` (ler preço/stock/moeda de páginas de lojas, corresponder nome, lógica pura). |
@@ -59,7 +61,7 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Commits: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit` com os trailers pedidos na sessão; push `git -c push.negotiate=true push origin main`.
 - Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `rotulo`, entrypoint `index.ts`, verify_jwt true) **com os 3 ficheiros** (index.ts, precos.ts, lojas.ts) — o deploy substitui tudo.
 - Migrações pelo conector (`apply_migration`) e acrescentar o SQL a `supabase/schema.sql`.
-- Testes sem rede: lógica TS com `node --experimental-strip-types` (mocks de `Deno` e `fetch`); UI com Playwright + Chrome e um mock de supabase-js servido no lugar do CDN.
+- Testes sem rede: lógica TS com `node --experimental-strip-types` (mocks de `Deno` e `fetch`); JS da app com `node --check js/*.js`; UI com Playwright + Chrome a servir os ficheiros do repo e um mock de supabase-js no lugar do CDN.
 - Depois de mudar a app, o Pedro tem de fechar/reabrir a PWA para ver a versão nova.
 
 ## Pendentes / ideias

@@ -36,7 +36,7 @@ links:
 ## Como funciona (resumo)
 ```mermaid
 flowchart LR
-  A[📱 App<br/>index.html na Vercel] -->|dados + login| B[(Supabase<br/>Postgres + RLS)]
+  A[📱 App<br/>index.html + js/ + css/ na Vercel] -->|dados + login| B[(Supabase<br/>Postgres + RLS)]
   A -->|foto, preços, janela, prato| C[Edge Function<br/>rotulo]
   C -->|ler rótulo, janela, harmonizar| D[Gemini / Claude / Grok]
   C -->|resultados Google PT| E[SerpApi]
