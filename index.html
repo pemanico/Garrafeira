@@ -164,6 +164,7 @@ body.inv-on{background:#fff;color-scheme:light}
 .drawer.rap{padding-bottom:0}.rap .fimbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--rule);z-index:2}
 .trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}.trio>div{display:flex;flex-direction:column;gap:6px}.trio>div span{font-size:13px;color:var(--mute)}.trio>div b{font-size:18px;padding:10px 0}
 .cmpf{display:grid;grid-template-columns:1fr auto;gap:10px;margin:6px 0 14px}.cmp{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:default}.cmpb{display:flex;gap:6px;flex:none}.cmpb button{min-height:38px;padding:4px 12px}
+.band .wrap{position:relative}.sino{position:absolute;top:-6px;right:12px;background:transparent;border:0;color:#f6ece9;padding:8px;min-height:44px;min-width:44px;cursor:pointer;border-radius:50%}.sino:hover{background:rgba(255,255,255,.12)}.sino b{position:absolute;top:2px;right:0;background:#e8b04b;color:#2a1418;font:700 11px/18px system-ui,sans-serif;min-width:18px;height:18px;border-radius:9px;padding:0 4px;text-align:center}.band h1{padding-right:52px}
 .qstep{display:flex;align-items:center;gap:12px;margin:0 0 14px}.qstep b{font-size:28px;min-width:2ch;text-align:center}.qstep button{min-width:52px;min-height:52px;font-size:24px;padding:0}.rapido{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:8px 12px}
 .mau{color:var(--rose)}.bom{color:#2e7d4f}.guarda{color:var(--mute)}
 .wine.so .wl{min-width:0}.wx{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
@@ -410,6 +411,7 @@ function alertas(){
   }
   return out;
 }
+const nAlertas=()=>alertas().length+(U.quota&&U.quota.restam!=null&&U.quota.restam<30?1:0);
 const GRUPOS_AL={preco:'Sem preço atual',janela:'Beber',variacao:'Preço mudou muito',antigo:'Preços à mão antigos'};
 /* ---------- Lista de vinhos para comprar ---------- */
 let COMPRAS=[];
@@ -513,7 +515,8 @@ function vTop(){
   // Valor da garrafeira a preços de mercado (média das lojas); sem preço de mercado, usa o preço pago.
   const vm=valorMercado(a),val=vm.total;
   const now=a.filter(v=>janela(v)[0]==='now').reduce((s,v)=>s+ +v.qtd,0),past=a.filter(v=>janela(v)[0]==='past').reduce((s,v)=>s+ +v.qtd,0),guardar=a.filter(v=>janela(v)[0]==='keep').reduce((s,v)=>s+ +v.qtd,0);
-  return '<div class="band"><div class="wrap"><h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+'<span class="hbw"> · <button class="ghost hb" data-act="tema" title="Mudar tema (automático, claro, escuro)">'+ICTEMA[temaAtual()]+' '+TEMAS[temaAtual()]+'</button> <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button></span>':'')+'</span>'+
+  const nAl=CLOUD&&sess?nAlertas():0;
+  return '<div class="band"><div class="wrap">'+(CLOUD&&sess?'<button class="sino" data-vista="alertas" aria-label="Alertas'+(nAl?' ('+nAl+')':'')+'" title="Alertas"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.4A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'+(nAl?'<b>'+(nAl>99?'99+':nAl)+'</b>':'')+'</button>':'')+'<h1>A minha garrafeira</h1><span class="save">'+esc(saveMsg)+(CLOUD&&sess?' · '+esc(sess.user.email)+'<span class="hbw"> · <button class="ghost hb" data-act="tema" title="Mudar tema (automático, claro, escuro)">'+ICTEMA[temaAtual()]+' '+TEMAS[temaAtual()]+'</button> <button class="ghost hb" data-act="mudarpw">Palavra-passe</button> <button class="ghost hb" data-act="sair">Sair</button></span>':'')+'</span>'+
   '<div class="top so">'+
   '<div class="stats"><button class="stat" data-vista="todos"><b>'+gar+'</b><span>garrafas em '+a.length+' vinhos</span></button><button class="stat" data-vista="urgencia"><b>'+now+'</b><span>prontas a beber</span></button>'+
   // Só se mostra "passaram da janela" quando há alguma; senão, as que estão a guardar.
@@ -561,7 +564,6 @@ function vInicio(){
   const e=evolucao(a,30);
   const T=(id,ic,t,sub,cls)=>'<button class="tile'+(cls?' '+cls:'')+'" data-vista="'+id+'"><span class="ti">'+ic+'</span><b>'+t+'</b><span>'+sub+'</span></button>';
   return '<div class="tiles">'+
-    (()=>{const al=alertas(),q=U.quota&&U.quota.restam!=null&&U.quota.restam<30;const n=al.length+(q?1:0);return T('alertas','🔔','Alertas',n?plural(n,'alerta','alertas')+'<br>'+[...new Set(al.map(x=>GRUPOS_AL[x.g]))].concat(q?['quota de pesquisas']:[]).slice(0,3).join(' · '):'Tudo em ordem')})()+
     T('abrir','🍽','Que garrafa abrir?','Diz o prato e eu escolho entre as tuas garrafas')+
     T('compras','🛒','Para comprar',COMPRAS.length?plural(COMPRAS.length,'vinho','vinhos')+'<br>'+COMPRAS.slice(-2).reverse().map(c=>esc(c.texto)).join(' · '):'a tua lista de compras')+
     T('urgencia','⏳','Urgência de beber',(cont('past')?'<em class="mau">'+plural(cont('past'),'passou','passaram')+'</em> · ':'')+plural(cont('now'),'pronta','prontas')+(semJanela().length?' · '+semJanela().length+' sem janela':''))+
