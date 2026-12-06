@@ -38,6 +38,7 @@ Ações (`acao`):
 Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa de preços dá 429 sem faturação), `XAI_API_KEY` (Grok: 429 "at capacity" na pesquisa), `ANTHROPIC_API_KEY` (não criado), `SERPER_API_KEY` (antigo, recusado).
 
 ### App (index.html)
+- Navegação: o **início** (`emInicio()`: sem vista nem filtros) é o único com o cabeçalho (`vTop`: sino + 4 números), pesquisa e cartões. Todas as outras vistas são páginas internas sem cabeçalho, com barra fixa `cabV` (botão voltar `data-act="voltar"` + título). `syncHist()` (chamado no `render`) mete cada página e a ficha aberta no histórico do browser (`#vista`, estado `{v,d,sheet}`), e o `popstate` repõe o estado: o "voltar" do telemóvel fecha a ficha / volta à página anterior. `voltar()` = history.back() (ou início), `irInicio()` limpa tudo. Navegar por `data-vista` limpa filtros; filtros (`U.sp`…) vivem na vista `todos`.
 - Início: 4 números clicáveis (garrafas, prontas, a guardar/passaram, valor) + cartões: Que garrafa abrir?, Urgência de beber, Colheita, Produtor, Pontuação, Valor de mercado; "Ver todos". Estado: `U.vista`, `U.sel`, `U.vmodo`.
 - Ficha: foto do rótulo (miniatura), ler rótulo, pesquisar preços (Google), histórico de preços (gráfico), janela sugerida, aviso de vinho repetido (produtor+nome+colheita+formato) com "somar garrafas".
 - Preço atual: `atual(v)` = média de mercado, senão `preco_manual`; usado no valor, valorização e troca. Sem mercado, o trio mostra "Atual, à mão" editável.

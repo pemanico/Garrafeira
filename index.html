@@ -159,7 +159,7 @@ body.inv-on{background:#fff;color-scheme:light}
 .tile .ti{font-size:24px;line-height:1}.tile b{font-size:16px}.tile span{font-size:13px;color:var(--mute)}.tile em{font-style:normal}
 .tile.destaque{grid-column:1/-1;min-height:0;flex-direction:row;align-items:center;gap:12px;background:var(--wine);color:#fff;border-color:transparent}.tile.destaque span{color:#f3dbe2}.tile.destaque b{margin-right:auto}
 .todos{text-align:center;margin:6px 0 18px}.todos button{min-height:40px}
-.vhead{display:flex;align-items:center;gap:10px;margin:2px 0 12px;scroll-margin-top:10px}.vhead h2{margin:0;font-size:22px}.vhead .note{margin:2px 0 0}.vhead>button{min-height:40px;width:40px;padding:0;font-size:22px}
+.vhead{display:flex;align-items:center;gap:10px;margin:0 0 12px;position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 0 10px;border-bottom:1px solid var(--rule)}.vhead .voltar{min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:50%}.vhead h2{margin:0;font-size:22px}.vhead .note{margin:2px 0 0}.vhead>button{min-height:40px;width:40px;padding:0;font-size:22px}
 .sec{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;margin:18px 0 8px}.sec span{font-size:12px;color:var(--mute);font-weight:400}
 .drawer.rap{padding-bottom:0}.rap .fimbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--rule);z-index:2}
 .trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}.trio>div{display:flex;flex-direction:column;gap:6px}.trio>div span{font-size:13px;color:var(--mute)}.trio>div b{font-size:18px;padding:10px 0}
@@ -571,30 +571,36 @@ function vList(){
   const mig=CLOUD&&LOCAL.length?'<div class="wrap" style="padding-top:16px"><p class="note" style="background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px">Tens '+LOCAL.length+' vinho(s) guardados só neste browser. <button data-act="migrar" style="min-height:36px;padding:4px 12px">Enviar para a Supabase</button></p></div>':'';
   return vNovaPw()+mig+vList2();
 }
+// Há duas formas de página: o início (cabeçalho com os números, pesquisa e cartões) e as páginas internas,
+// que têm só uma barra com "voltar" e o título (cabV), sem o cabeçalho. Ver emInicio() e syncHist().
+const emInicio=()=>!U.vista&&!(U.tipo||U.jan||U.sp);
+function vEstado(){return (U.jlote?'<p class="note" role="status">A sugerir janelas de consumo… '+U.jlote.feitos+'/'+U.jlote.total+' <button class="ghost" data-act="pararjanelas" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.lote?'<p class="note" role="status">'+(U.lote.tipo==='precos'?'A pesquisar preços':'A procurar outras colheitas')+'… '+U.lote.feitos+'/'+U.lote.total+' (1 a 2 minutos por vinho; deixa a app aberta) <button class="ghost" data-act="pararlote" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.aviso?'<p class="note" role="status">'+esc(U.aviso)+' <button class="ghost" data-act="okaviso" style="min-height:32px;padding:2px 10px">OK</button></p>':'')}
 function vList2(){
   const hasEx=S.vinhos.some(v=>v.ex),filtro=U.tipo||U.jan||U.sp,q=U.q.trim();
-  const topo='<div class="wrap"><div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar"><button data-act="novo">Adicionar vinho</button></div>';
-  let corpo;
-  if(q||filtro||U.vista==='todos'){
-    const l=filtrados();
-    corpo=(U.vista==='todos'&&!q&&!filtro?cabV('Todos os vinhos',l.length+' em stock'):'')+
+  const pesquisa='<div class="tools"><input type="search" id="q" placeholder="Procurar produtor, região, casta, ano…" value="'+esc(U.q)+'" aria-label="Procurar">'+(emInicio()?'<button data-act="novo">Adicionar vinho</button>':'')+'</div>';
+  if(!emInicio()){
+    let corpo;
+    if(U.vista&&U.vista!=='todos'&&VISTAS[U.vista])corpo=VISTAS[U.vista]();
+    else{const l=filtrados();
+      corpo=cabV(filtro?'Vinhos filtrados':'Todos os vinhos',plural(l.length,'vinho','vinhos'))+pesquisa+
       (filtro?'<p class="filtro">A mostrar: <b>'+esc([U.tipo&&nomeTipo(U.tipo),U.jan&&({now:'Beber agora',past:'Passou da janela',keep:'A guardar',zero:'Já bebidos'})[U.jan],U.sp&&'Sem preço'].filter(Boolean).join(' · '))+'</b> <button class="ghost" data-act="limparfiltros">Limpar</button></p>':'')+
-      (q&&!l.length?'<div class="empty">Nada encontrado para "'+esc(q)+'".</div>':'')+'<div class="list">'+l.map(v=>linha(v)).join('')+'</div>';
-  }else if(U.vista)corpo=(VISTAS[U.vista]||VISTAS.urgencia)();
-  else corpo=vInicio();
-  return topo+corpo+
-  (U.jlote?'<p class="note" role="status">A sugerir janelas de consumo… '+U.jlote.feitos+'/'+U.jlote.total+' <button class="ghost" data-act="pararjanelas" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.lote?'<p class="note" role="status">'+(U.lote.tipo==='precos'?'A pesquisar preços':'A procurar outras colheitas')+'… '+U.lote.feitos+'/'+U.lote.total+' (1 a 2 minutos por vinho; deixa a app aberta) <button class="ghost" data-act="pararlote" style="min-height:32px;padding:2px 10px">Parar</button></p>':U.aviso?'<p class="note" role="status">'+esc(U.aviso)+' <button class="ghost" data-act="okaviso" style="min-height:32px;padding:2px 10px">OK</button></p>':'')+
+      (q&&!l.length?'<div class="empty">Nada encontrado para "'+esc(q)+'".</div>':'')+'<div class="list">'+l.map(v=>linha(v)).join('')+'</div>';}
+    return '<div class="wrap pagina">'+corpo+vEstado()+'<div style="height:40px"></div></div>';
+  }
+  const l=q?filtrados():null;
+  const corpo=q?(l.length?'':'<div class="empty">Nada encontrado para "'+esc(q)+'".</div>')+'<div class="list">'+l.map(v=>linha(v)).join('')+'</div>':vInicio();
+  return '<div class="wrap">'+pesquisa+corpo+vEstado()+
   (hasEx?'<p class="note">Os vinhos marcados como "exemplo" são só para veres como funciona. <button class="ghost" data-act="limpar" style="min-height:36px;padding:4px 12px">Apagar exemplos</button></p>':'')+
   '<details class="note" style="padding-bottom:40px"><summary>Exportar / importar</summary><p>Copia o CSV para Excel, ou guarda o JSON como cópia de segurança.</p><div class="acts">'+(CLOUD&&sess?'<button data-act="inventario">Inventário para o seguro (PDF)</button>'+(semJanela().length?'<button class="ghost" data-act="sugjanelas">Sugerir janelas em falta ('+semJanela().length+')</button>':''):'')+'<button class="ghost" data-act="csv">Copiar CSV</button><button class="ghost" data-act="json">Copiar JSON</button></div><p id="cpmsg"></p><textarea id="imp" placeholder="Cola aqui um JSON exportado para importar"></textarea><div class="acts"><button class="ghost" data-act="imp">Importar JSON</button></div></details></div>';
 }
-const irVista=()=>{const h=document.querySelector('.vhead');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})};
+const irVista=()=>scrollTo({top:0});
 /* ---------- Página inicial: acessos rápidos ---------- */
 const nGar=l=>l.reduce((s,v)=>s+(+v.qtd||0),0);
 const plural=(n,a,b)=>n+' '+(n===1?a:b);
 function linha(v,extra,dir){
   return '<button class="wine so" data-open="'+v.id+'"><span class="wl"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3>'+(extra?'<span class="wx">'+extra+'</span>':'')+'</span><span class="qty">'+(dir!==undefined?dir:'<b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span>')+'</span></button>';
 }
-function cabV(t,sub){return '<div class="vhead"><button class="ghost" data-act="inicio" aria-label="Voltar ao início">‹</button><div><h2>'+t+'</h2>'+(sub?'<p class="note">'+sub+'</p>':'')+'</div></div>'}
+function cabV(t,sub){return '<div class="vhead"><button class="ghost voltar" data-act="voltar" aria-label="Voltar"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><h2>'+t+'</h2>'+(sub?'<p class="note">'+sub+'</p>':'')+'</div></div>'}
 function vInicio(){
   const a=ativos();
   if(!S.vinhos.length)return '<div class="empty">A garrafeira está vazia. Toca em ＋ para fotografar o primeiro rótulo.</div>';
@@ -871,12 +877,43 @@ function render(){
   if(CLOUD&&!sess){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vLogin();}
   else if(CLOUD&&!cloudReady){root.innerHTML='<div class="wrap login"><h1>A minha garrafeira</h1></div>'+vList();}
   else if(U.inv)root.innerHTML=vInventario();
-  else root.innerHTML=vTop()+vList()+vSheet()+vNav();
+  else root.innerHTML=(emInicio()?vTop():'')+vList()+vSheet()+vNav();
+  if(CLOUD&&sess&&cloudReady)syncHist();
   document.body.classList.toggle('comnav',!!(CLOUD&&sess&&!U.inv));
   document.body.classList.toggle('inv-on',!!U.inv);
   const o=document.getElementById('ord');if(o)o.value=U.ord;
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(fid==='q')el.setSelectionRange(el.value.length,el.value.length)}}
 }
+/* ---------- Navegação: cada página interna e a ficha aberta têm uma entrada no histórico do browser,
+   para o "voltar" do telemóvel (e o botão ‹) voltarem à página anterior em vez de saírem da app. ---------- */
+let VOLTANDO=false;
+const chavePag=()=>U.inv?'inventario':emInicio()?null:(U.vista||'todos');
+function syncHist(){
+  if(VOLTANDO)return;
+  const st=history.state||{},v=chavePag();
+  const recuar=f=>{VOLTANDO=true;setTimeout(()=>{VOLTANDO=false},800);f()};
+  if(!U.draft&&st.sheet){recuar(()=>history.back());return}          // a ficha fechou por um botão: tira a entrada dela
+  if(!st.sheet&&(st.v||null)!==v){
+    if(v)history.pushState({v,d:(st.d||0)+1},'','#'+v);
+    else if(st.d>0){recuar(()=>history.go(-st.d));return}               // voltou ao início por um botão: recua até lá
+    else history.replaceState({v:null,d:0},'',location.pathname+location.search);
+  }
+  const s2=history.state||{};
+  if(U.draft&&!s2.sheet)history.pushState({v,d:(s2.d||0)+1,sheet:true},'',location.hash||location.pathname);
+}
+addEventListener('popstate',e=>{
+  VOLTANDO=false;const st=e.state||{v:null,d:0};
+  if(!st.sheet&&U.draft){U.draft=null;U.dup=null;U.dupOk=false;U.beber=null;U.ia=null;if(U.rapido)fimRapido()}
+  if(st.v!=='inventario'&&U.inv)U.inv=null;
+  if(!st.sheet&&chavePag()!==(st.v||null)){
+    if(!st.v||st.v==='inventario'){U.tipo='';U.jan='';U.sp=false;U.q='';U.vista=null}else{U.vista=st.v;if(st.v!=='todos'){U.tipo='';U.jan='';U.sp=false}}
+    U.sel=null;U.menu=false;
+  }
+  render();if(!st.sheet)scrollTo({top:0});
+});
+function voltar(){const st=history.state||{};if(st.d>0)history.back();else irInicio()}
+function irInicio(){U.jan='';U.sp=false;U.tipo='';U.q='';U.vista=null;U.sel=null;U.menu=false;render();scrollTo({top:0})}
+history.replaceState({v:null,d:0},'',location.pathname+location.search);
 // Modo rápido: depois de guardar abre logo a câmara para a garrafa seguinte (tem de ser no mesmo toque, senão o telemóvel bloqueia).
 function proxima(fim){
   if(!U.rapido||fim){if(U.rapido)fimRapido();return render()}
@@ -901,21 +938,22 @@ root.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-act]');if(!t)return;const d=t.dataset;
   if(d.act==='fechar'&&t.classList.contains('sheet')&&e.target!==t)return;
   if(d.open)return openW(d.open);
-  if(d.tipo!==undefined){U.tipo=d.tipo;return render()}
-  if(d.vista!==undefined){U.vista=d.vista;U.sel=null;U.q='';render();irVista();return}
+  if(d.tipo!==undefined){U.tipo=d.tipo;if(!U.vista&&U.tipo)U.vista='todos';return render()}
+  if(d.vista!==undefined){U.vista=d.vista;U.tipo='';U.jan='';U.sp=false;U.sel=null;U.q='';render();irVista();return}
   if(d.sel!==undefined){U.sel=String(U.sel)===d.sel?null:d.sel;render();if(d.act==='regiao'&&U.sel){const el=document.getElementById('reg-'+U.sel);if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}return}
   if(d.vmodo!==undefined){U.vmodo=d.vmodo;return render()}
   if(d.pct!==undefined){try{localStorage.setItem('garrafeira-venda',d.pct)}catch(e){}return render()}
   if(d.itipo!==undefined){U.invf.tipo=d.itipo;return render()}
   if(d.ijan!==undefined){U.invf.jan=d.ijan;return render()}
-  if(d.jan!==undefined){U.jan=d.jan;return render()}
+  if(d.jan!==undefined){U.jan=d.jan;if(!U.vista&&U.jan)U.vista='todos';return render()}
   if(d.star){U.draft.nota=U.draft.nota===+d.star?0:+d.star;return render()}
   const a=d.act;
   if(a&&!['nav-conta','tema'].includes(a)&&U.menu){U.menu=false}
-  if(a==='nav-lista'||a==='inicio'){U.jan='';U.sp=false;U.tipo='';U.q='';U.vista=null;U.sel=null;render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='voltar'){voltar();return}
+  if(a==='nav-lista'||a==='inicio'){irInicio();return}
   if(a==='nav-beber'){U.jan='';U.sp=false;U.q='';U.vista='urgencia';U.sel=null;render();irVista();return}
   if(a==='nav-semprec'){U.sp=true;U.jan='';U.vista='todos';render();irVista();return}
-  if(a==='nav-export'){render();const d=[...document.querySelectorAll('details')].find(x=>/Exportar/.test(x.textContent));if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}return}
+  if(a==='nav-export'){if(!emInicio()){U.vista=null;U.jan='';U.sp=false;U.tipo=''}render();const d=[...document.querySelectorAll('details')].find(x=>/Exportar/.test(x.textContent));if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}return}
   if(a==='tema'){mudarTema();return}
   if(a==='harmonizar'){sugerirGarrafa();return}
   if(a==='sugjanela'){if(U.draft)sugerirJanela(U.draft);return}
@@ -931,7 +969,7 @@ root.addEventListener('click',async e=>{
   if(a==='inventario'){abrirInventario();return}
   if(a==='fecharinv'){U.inv=null;return render()}
   if(a==='imprimir'){window.print();return}
-  if(a==='limparfiltros'){U.tipo='';U.jan='';U.sp=false;U.vista=null;return render()}
+  if(a==='limparfiltros'){U.tipo='';U.jan='';U.sp=false;return render()}
   if(a==='isp'){U.invf.sp=!U.invf.sp;return render()}
   if(a==='semprec'){U.sp=!U.sp;return render()}
   if(a==='novo'){U.dup=null;U.dupOk=false;U.draft=W({});U.del=false;U.beber=null;U.ia=null;return render()}
