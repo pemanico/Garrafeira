@@ -19,7 +19,7 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 | `supabase/functions/rotulo/` | Edge Function (Deno): `index.ts` (HTTP + motores), `precos.ts` (filtros/médias, lógica pura), `lojas.ts` (ler preço/stock/moeda de páginas de lojas, corresponder nome, lógica pura). |
 
 ### Base de dados
-- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5, `colheitas_fontes`/`colheitas_em` (ofertas de outras colheitas do mesmo vinho), `preco_lanc`/`lanc_fonte`/`lanc_info`/`lanc_em` (preço de lançamento; `lanc_info` vazio = à mão), `preco_manual`/`preco_manual_em` (preço atual à mão, usado só sem preço de mercado). Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
+- `vinhos` (RLS "vinhos do próprio"): campos do vinho + `preco` (pago, à mão), `preco_min/medio/max`, `precos_fontes` (jsonb, lojas), `precos_em`, `precos_motores`, `precos_auto_em`, `rotulo` (caminho da foto), `beber_de/ate`, `janela_auto` (texto da estimativa IA; vazio = à mão), `nota` 0–5, `colheitas_fontes`/`colheitas_em` (ofertas de outras colheitas do mesmo vinho), `preco_lanc`/`lanc_fonte`/`lanc_info`/`lanc_em` (preço de lançamento; `lanc_info` vazio = à mão), `preco_manual`/`preco_manual_em` (preço atual à mão; ganha ao de mercado), `lojas_fora` (lojas tiradas à mão da média deste vinho). Colunas antigas `localizacao`, `compra`, `loja` existem mas já não aparecem na app.
 - `aberturas`: garrafas abertas (data, nota de prova).
 - `compras` (RLS "compras do próprio"): lista de vinhos para comprar (`texto`, `ano` tirado do texto, `preco_alvo`).
 - `precos_hist`: um ponto por pesquisa com resultado; escrito por trigger `registar_preco` (só quando `precos_em` avança). RLS só select.
@@ -29,12 +29,12 @@ App **pessoal** do Pedro (Ordep) para catalogar os seus vinhos. Não é uma loja
 ### Edge Function `rotulo` (verify_jwt = true; a função valida o utilizador em `/auth/v1/user`)
 Ações (`acao`):
 - `identificar`: lê o rótulo (Gemini → Claude → Grok, o primeiro com chave; se falhar passa ao seguinte, devolve `falharam`). Limpa a firma do produtor (`limparProdutor`).
-- `precos` (motor `google`): SerpApi/Serper → até 15 resultados → lê as 10 primeiras páginas de produto (JSON-LD, meta, microdata). Só EUR (moeda da página, senão domínio/símbolos), mesma colheita e formato, uma por loja, aberrantes fora (≥4 preços, 2,5× mediana). Esgotado conta, marcado. Correspondência de nome em `confere()` (inclui caso "a página só tem palavras nossas", ex.: "Legado Tinto 2015").
+- `precos` (motor `google`): SerpApi/Serper → até 15 resultados → lê as 10 primeiras páginas de produto (JSON-LD, meta, microdata). Só EUR (moeda da página, senão domínio/símbolos), mesma colheita (ano no nome do produto ou, se não, no endereço da página; **com colheita pedida, página sem ano = excluída "sem colheita na página"** — antes contava e trazia o preço da colheita nova para as antigas), lojas em `lojas_fora` excluídas ("tirada por ti"), mesmo formato, uma por loja, aberrantes fora (≥4 preços, 2,5× mediana). Esgotado conta, marcado. Correspondência de nome em `confere()` (inclui caso "a página só tem palavras nossas", ex.: "Legado Tinto 2015").
 - `colheitas`: pesquisa Google sem colheita → ofertas com o ano lido em cada página (`porColheita` em precos.ts agrupa). Alimenta "Vender e recomprar".
 - `lancamento`: pergunta ao Google AI Mode (SerpApi `engine=google_ai_mode`, 1 pesquisa) o PVP de lançamento; um LLM extrai o preço; só aceita se o número estiver no texto (`precoNoTexto`) **e** houver fonte citada (sem fonte o AI Mode deu 59,90 € para o Cem Reis 2017, que saiu a 39 €). Cron `{"acao":"lancamento","max":5}` faz uma vez por vinho ≥30 €; `ids` + `gravar:false` = teste.
 - `janela`: estima beber de/até (IA sem pesquisa, limites de bom senso).
 - `harmonizar`: escolhe até 3 garrafas da garrafeira para um prato (só ids existentes).
-- Cron (`x-cron-token`): corpo `{"acao":"atualizar"}` → `atualizar()` (5 vinhos/dia); `{"acao":"colheitas","max":4}` → `atualizarColheitas()` (outras colheitas no servidor); `{"acao":"quota"}`. Tarefas automáticas param quando restam `RESERVA` (10) pesquisas.
+- Cron (`x-cron-token`): corpo `{"acao":"atualizar"}` → `atualizar()` (5 vinhos/dia; com `ids` pesquisa já esses e, sem preços válidos, apaga os antigos); `{"acao":"colheitas","max":4}` → `atualizarColheitas()` (outras colheitas no servidor); `{"acao":"quota"}`. Tarefas automáticas param quando restam `RESERVA` (10) pesquisas.
 - Correr à mão a partir da base de dados: `select net.http_post(url, headers com x-cron-token do Vault, body)` (copiar do `cron.job`) e ler `net._http_response`.
 
 Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa de preços dá 429 sem faturação), `XAI_API_KEY` (Grok: 429 "at capacity" na pesquisa), `ANTHROPIC_API_KEY` (não criado), `SERPER_API_KEY` (antigo, recusado).
@@ -54,6 +54,7 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Lotes (`lote()`): "Atualizar preços com +30 dias" (menu Conta) e "Procurar colheitas recentes" (vista troca), até 10 vinhos de cada vez, sequencial, com Parar e resumo. Ficha: link "Ver no Wine-Searcher" e "Outras colheitas à venda".
 - Modo rápido (Conta → "Catalogar várias seguidas", `U.rapido`): foto → rótulo lido → confirmar (passo −/+ de garrafas, barra de guardar fixa em baixo) → "Guardar e próxima" abre logo a câmara (`proxima()`, tem de ser no mesmo toque). Repetidos somam e seguem. Sem janela nem preços automáticos nesse modo.
 - Quota SerpApi: ação `quota` (account.json, não gasta pesquisas) mostrada no menu Conta; os lotes da app não passam do que resta.
+- Ficha, lista de lojas: "não é esta colheita" tira a loja da média (`marcarLoja` → `lojas_fora`, recalcula sem nova pesquisa), "repor" desfaz.
 - Ficha: três preços lado a lado (`vTrio`: Pago | Lançamento | Atual = média de mercado), botão "Paguei o preço de lançamento". Editar o lançamento apaga a estimativa. "Valorização" (`valoriza()`): base = preço pago, senão o de lançamento; total e %/ano desde colheita+2; também na vista Valor. No modo rápido o trio aparece logo a seguir às garrafas.
 - Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
 
@@ -70,5 +71,6 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Ativar "leaked password protection" na Auth (aviso de segurança, baixo risco).
 - O plano gratuito da Supabase pausa projetos inativos ~1 semana; não está garantido que o cron evite isso.
 - Janelas revistas (dez. 2026): as 28 "prontas" batem certo — a garrafeira é sobretudo tintos de 2011–2019. Não mudou nada.
-- radar.wine é um comparador de preços: está em `NAO_LOJAS`. Ofertas sem colheita na página continuam a contar (foi assim que o radar.wine entrou no Cem Reis Reserva 2014) — ponderar exigir colheita quando o vinho a tem.
+- radar.wine é um comparador de preços: está em `NAO_LOJAS`. Desde dez. 2026 ofertas sem colheita na página já não contam.
+- A pesquisa só vê as lojas que o Google põe no topo (ex.: Abandonado 2015 na Socalcos a 155 € não apareceu): o valor à mão continua necessário em alguns vinhos.
 - "Cem Reis Reserva" e "Cem Reis Syrah Reserva" parecem o mesmo vinho com nomes diferentes nas fichas.

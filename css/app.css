@@ -163,3 +163,4 @@ body.inv-on{background:#fff;color-scheme:light}
 .est{color:#c8932b;letter-spacing:1px}.est span{color:var(--rule)}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin:0 0 10px}.seg button{background:var(--panel);border:0;padding:8px 12px;min-height:38px;color:var(--ink);font:500 13px inherit}.seg button[aria-pressed=true]{background:var(--wine);color:#fff}
 .vbar{display:inline-block;width:110px;height:6px;border-radius:3px;background:var(--rule);overflow:hidden}.vbar i{display:block;height:100%;background:var(--wine)}.vv{font-size:15px}
+.ghost.mini{min-height:26px;padding:1px 8px;font-size:12px;margin-left:4px}

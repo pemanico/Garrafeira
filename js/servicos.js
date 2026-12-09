@@ -87,7 +87,7 @@ async function lote(tipo){
     if(!U.lote)break;
     TENTADOS.add(tipo[0]+v.id);
     try{
-      const vin={produtor:v.produtor,nome:v.nome,ano:v.ano||null,formato:v.formato,regiao:v.regiao,tipo:v.tipo};
+      const vin={produtor:v.produtor,nome:v.nome,ano:v.ano||null,formato:v.formato,regiao:v.regiao,tipo:v.tipo,lojas_fora:v.lfora||[]};
       const reg=S.vinhos.find(x=>x.id===v.id);if(!reg||(U.draft&&U.draft.id===v.id))throw new Error('ficha aberta');
       const n=JSON.parse(JSON.stringify(reg));
       if(U.quota&&U.quota.restam>0)U.quota.restam--;

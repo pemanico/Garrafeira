@@ -56,7 +56,7 @@ function vIA(d,novo){
     h+='<div class="mkt"><b>Preços em lojas portuguesas</b><span class="note"> · '+dataPT(d.pem)+'</span>'+
       vCmp(d)+(tem?'<div class="nums"><div><span class="note">Mais barato</span><b>'+eur2(d.pmin)+'</b></div><div><span class="note">Média</span><b>'+eur2(d.pmed)+'</b></div><div><span class="note">Mais caro</span><b>'+eur2(d.pmax)+'</b></div></div><p class="note">'+fontes.filter(o=>o.incluido).length+' loja(s) da mesma colheita e formato.</p>'+cmp+(()=>{const oc=outrasColheitas(d).slice(0,4);return oc.length?'<p class="note">Outras colheitas à venda: '+oc.map(c=>c.ano+' — '+eur2(c.med)+(c.n>1?' ('+c.n+' lojas)':'')).join(' · ')+'</p>':''})()
         :'<p class="note">Não encontrei preços comparáveis (mesma colheita e formato) em lojas portuguesas.</p>')+
-      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')'+(fontes.some(o=>o.verificado)?' · ✓ = preço lido na página da loja':'')+'</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?(o.moeda&&o.moeda!=='EUR'?esc(Number(o.preco).toLocaleString('pt-PT',{minimumFractionDigits:2})+' '+o.moeda):eur2(o.preco))+(o.verificado?' <span title="Preço lido na página da loja">✓</span>':''):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.esgotado?' <span class="tag esg">esgotado</span>':'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+'</li>').join('')+'</ul></details>':'')+
+      (fontes.length?'<details><summary class="note">Ver lojas ('+fontes.length+')'+(fontes.some(o=>o.verificado)?' · ✓ = preço lido na página da loja':'')+'</summary><ul class="note">'+fontes.map(o=>'<li'+(o.incluido?'':' class="out"')+'>'+(/^https?:\/\//.test(o.url)?'<a href="'+esc(o.url)+'" target="_blank" rel="noopener noreferrer">'+esc(o.loja)+'</a>':esc(o.loja))+' — '+(o.preco!=null?(o.moeda&&o.moeda!=='EUR'?esc(Number(o.preco).toLocaleString('pt-PT',{minimumFractionDigits:2})+' '+o.moeda):eur2(o.preco))+(o.verificado?' <span title="Preço lido na página da loja">✓</span>':''):'s/ preço')+(o.ano?' · '+esc(o.ano):'')+(o.esgotado?' <span class="tag esg">esgotado</span>':'')+(o.motor?' <span class="tag">'+esc(MN[o.motor]||o.motor)+'</span>':'')+(o.incluido?'':' · <i>excluído: '+esc(o.motivo||'')+'</i>')+(o.incluido&&o.preco!=null?' <button type="button" class="ghost mini" data-act="tiraloja" data-host="'+esc(o.loja)+'" title="Tirar esta loja da média">não é esta colheita</button>':o.motivo==='tirada por ti'?' <button type="button" class="ghost mini" data-act="porloja" data-host="'+esc(o.loja)+'">repor</button>':'')+'</li>').join('')+'</ul></details>':'')+
       vHist(d)+(novo?'<p class="note">Guarda a ficha para manter estes preços.</p>':'')+'</div>';
   }
   return h;
@@ -108,6 +108,16 @@ async function lerRotulo(file){
   }catch(e){U.ia={msg:'Não consegui ler o rótulo: '+e.message}}
   render();
 }
+// Tirar/repor uma loja da média à mão (fica guardado em lojas_fora e a pesquisa seguinte respeita-o).
+function recalcPrecos(d){
+  const ps=(d.pfontes||[]).filter(o=>o.incluido&&o.preco!=null).map(o=>+o.preco);
+  d.pmin=ps.length?Math.min(...ps):'';d.pmax=ps.length?Math.max(...ps):'';d.pmed=ps.length?Math.round(ps.reduce((a,b)=>a+b,0)/ps.length*100)/100:'';
+}
+function marcarLoja(d,host,tirar){
+  d.lfora=(d.lfora||[]).filter(h=>h!==host);if(tirar)d.lfora.push(host);
+  for(const o of d.pfontes||[])if(o.loja===host){if(tirar&&o.incluido){o.incluido=false;o.motivo='tirada por ti'}else if(!tirar&&o.motivo==='tirada por ti'){o.incluido=true;delete o.motivo}}
+  recalcPrecos(d);
+}
 function aplicarPrecos(d,r){
   d.pmin=r.min??'';d.pmax=r.max??'';d.pmed=r.medio??'';d.pfontes=r.ofertas||[];d.pem=r.pesquisado_em;
   d.pmot={};for(const [m,x] of Object.entries(r.motores||{}))d.pmot[m]={min:x.min,medio:x.medio,max:x.max,n:x.n,ms:x.ms,erro:x.erro||''};
@@ -115,7 +125,7 @@ function aplicarPrecos(d,r){
 async function pesquisarPrecos(){
   const d=U.draft;if(!d)return;if(!(d.produtor||'').trim()&&!(d.nome||'').trim()){U.ia={msg:'Preenche o produtor ou o nome do vinho (ou lê o rótulo) antes de pesquisar.'};return render()}U.ia={busy:true,msg:'A pesquisar preços em lojas portuguesas… pode demorar 1 a 2 minutos; não feches a ficha.'};render();
   try{
-    const r=await chamar({acao:'precos',motor:'google',vinho:{produtor:d.produtor,nome:d.nome,ano:d.ano||null,formato:d.formato,regiao:d.regiao,tipo:d.tipo}});
+    const r=await chamar({acao:'precos',motor:'google',vinho:{produtor:d.produtor,nome:d.nome,ano:d.ano||null,formato:d.formato,regiao:d.regiao,tipo:d.tipo,lojas_fora:d.lfora||[]}});
     if(U.draft!==d)return;
     aplicarPrecos(d,r);
     const razao=e=>/falta o secret/i.test(e)?'sem chave':/429|quota|rate.?limit/i.test(e)?'sem quota':/401|403|api.?key|unauthori|permission/i.test(e)?'chave recusada':/402|billing|credit|saldo/i.test(e)?'sem saldo':/5\d\d|overload|unavailable|timeout/i.test(e)?'serviço em baixo':'erro';

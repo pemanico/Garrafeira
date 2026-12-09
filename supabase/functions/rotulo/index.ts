@@ -370,6 +370,8 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
   }
   const anoAlvo = v.ano ? parseInt(String(v.ano)) : null;
   const clAlvo = formatoNoTexto(String(v.formato || "75cl")) ?? 75;
+  // Lojas que o utilizador tirou à mão deste vinho ("não é esta colheita").
+  const foraUser = new Set((Array.isArray(v.lojas_fora) ? v.lojas_fora : []).map((x: unknown) => String(x).replace(/^www\./, "").toLowerCase()));
   const ofertas: Oferta[] = await Promise.all(lojas.map(async (l) => {
     const base = { loja: l.host, url: l.url, motor: "google" } as Oferta;
     const pg = await buscarPagina(l.url);
@@ -380,7 +382,9 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
     const lp = lerPagina(pg.html);
     if (!lp.produto && lp.preco == null) return { ...base, preco: null, incluido: false, motivo: "não é página de produto (blog, listagem ou marca)", naoProduto: true } as Oferta;
     const nome = lp.nome || l.titulo;
-    const anosPag = anosNoTexto(nome);
+    // Colheita: no nome do produto; se lá não estiver, no endereço da página (muitas lojas usam "…-2011-75cl").
+    let anosPag = anosNoTexto(nome);
+    if (!anosPag.length) { try { anosPag = anosNoTexto(decodeURIComponent(new URL(l.url).pathname).replace(/[-_/.]+/g, " ")); } catch { /* endereço estranho */ } }
     const fPag = formatoNoTexto(nome);
     const fora = confere(nome, { produtor: String(v.produtor || ""), nome: String(v.nome || ""), ano: anoAlvo, cl: clAlvo });
     const o: Oferta = {
@@ -394,6 +398,10 @@ async function precosGoogle(v: Record<string, unknown>): Promise<Bruto> {
     };
     if (lp.preco == null) return { ...o, incluido: false, motivo: "sem preço legível na página" };
     if (fora) return { ...o, incluido: false, motivo: fora };
+    if (foraUser.has(l.host)) return { ...o, incluido: false, motivo: "tirada por ti" };
+    // Com colheita pedida, a página tem de mostrar esse ano; sem ano, costuma ser o preço da colheita à venda agora.
+    if (anoAlvo && anosPag.length && !anosPag.includes(anoAlvo)) return { ...o, incluido: false, motivo: "colheita " + anosPag.join("/") };
+    if (anoAlvo && !anosPag.length) return { ...o, incluido: false, motivo: "sem colheita na página" };
     if (o.moeda === "?") return { ...o, incluido: false, motivo: "moeda desconhecida" };
     if (o.moeda !== "EUR") return { ...o, incluido: false, motivo: "preço em " + o.moeda };
     // Esgotado conta na mesma: é o preço a que a loja vende o vinho. Fica marcado.
@@ -560,12 +568,14 @@ async function pedidoDoCron(req: Request): Promise<boolean> {
   return r.ok && (await r.json().catch(() => false)) === true;
 }
 
-async function atualizar() {
-  const r = await rest("vinhos?select=id,produtor,nome,ano,formato,regiao,precos_em,precos_auto_em&qtd=gt.0&order=precos_auto_em.asc.nullsfirst,precos_em.asc.nullsfirst&limit=200");
+// Com ids, pesquisa já esses vinhos (ex.: depois de mudar as regras), sem olhar à data.
+async function atualizar(ids?: string[]) {
+  const filtro = ids && ids.length ? "id=in.(" + ids.map((x) => encodeURIComponent(x)).join(",") + ")" : "qtd=gt.0";
+  const r = await rest("vinhos?select=id,produtor,nome,ano,formato,regiao,lojas_fora,precos_em,precos_auto_em&" + filtro + "&order=precos_auto_em.asc.nullsfirst,precos_em.asc.nullsfirst&limit=200");
   if (!r.ok) throw new Error("Ler vinhos: " + r.status + " " + await r.text());
   const limite = Date.now() - DIAS * 864e5;
   const ultimo = (v: any) => Math.max(v.precos_em ? Date.parse(v.precos_em) : 0, v.precos_auto_em ? Date.parse(v.precos_auto_em) : 0);
-  const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && ultimo(v) < limite);
+  const todos = (await r.json() as any[]).filter((v) => (v.produtor || v.nome) && (ids?.length || ultimo(v) < limite));
   todos.sort((a, b) => ultimo(a) - ultimo(b));
   const feitos: string[] = [];
   const pg = await podeGastar(LOTE);
@@ -581,6 +591,9 @@ async function atualizar() {
           ...corpo, precos_em: agora, preco_min: out.min, preco_max: out.max, preco_medio: out.medio, precos_fontes: out.ofertas,
           precos_motores: Object.fromEntries(Object.entries(out.motores).map(([m, x]: [string, any]) => [m, { min: x.min, medio: x.medio, max: x.max, n: x.n, ms: x.ms, erro: x.erro || "" }])),
         };
+      } else if (ids?.length && !(out as any).erros?.length) {
+        // Pesquisa pedida de propósito e sem preços válidos: os antigos estavam errados, saem (fica o valor à mão, se houver).
+        corpo = { ...corpo, preco_min: null, preco_max: null, preco_medio: null, precos_fontes: out.ofertas, precos_motores: {} };
       }
       feitos.push((v.nome || v.produtor) + " " + (v.ano || "NV") + ": " + (out.n ? out.medio + " € (" + out.n + ")" : "sem preços") + ((out as any).erros?.length ? " · " + (out as any).erros.join("; ") : ""));
     } catch (e) {
@@ -671,7 +684,7 @@ Deno.serve(async (req) => {
       const n = Math.min(6, Math.max(1, parseInt(cb.max) || 4));
       const out = cb.acao === "colheitas" ? await atualizarColheitas(n)
         : cb.acao === "lancamento" ? await atualizarLancamentos(n, Array.isArray(cb.ids) ? cb.ids.map(String) : undefined, cb.gravar !== false)
-        : await atualizar();
+        : await atualizar(Array.isArray(cb.ids) ? cb.ids.map(String) : undefined);
       console.log(JSON.stringify({ acao: cb.acao === "colheitas" || cb.acao === "lancamento" ? cb.acao + "-auto" : "atualizar", ms: Date.now() - t0, ...out }));
       return json(req, out);
     }

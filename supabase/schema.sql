@@ -182,3 +182,6 @@ create policy "compras do próprio" on public.compras
 -- Preço atual posto à mão quando a pesquisa não encontra preço de mercado (o de mercado ganha quando existir).
 alter table public.vinhos add column if not exists preco_manual numeric(10,2);
 alter table public.vinhos add column if not exists preco_manual_em timestamptz;
+
+-- Lojas que o utilizador tirou à mão da média deste vinho ("não é esta colheita"); a pesquisa respeita-as.
+alter table public.vinhos add column if not exists lojas_fora text[] not null default '{}';
