@@ -63,8 +63,9 @@ function janela(v){
 const ativos=()=>S.vinhos.filter(v=>+v.qtd>0);
 const temMercado=v=>v.pmed!==''&&v.pmed!=null;
 // Preço atual: o de mercado (pesquisa); sem ele, o que puseste à mão. null se nenhum.
-const atual=v=>temMercado(v)?+v.pmed:(+v.pman>0?+v.pman:null);
-const atualManual=v=>!temMercado(v)&&+v.pman>0;
+// Preço atual: o que puseste à mão ganha sempre (corrige pesquisas erradas); sem ele, a média de mercado. null se nenhum.
+const atual=v=>+v.pman>0?+v.pman:(temMercado(v)?+v.pmed:null);
+const atualManual=v=>+v.pman>0;
 // Sem preço = nem preço de mercado nem preço por garrafa introduzido à mão.
 const semPreco=v=>atual(v)==null&&!(+v.preco>0);
 // Preço médio de mercado de um vinho numa data (último ponto do histórico até essa data); null se não houver.

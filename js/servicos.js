@@ -58,8 +58,13 @@ function vValoriza(d){const z=valoriza(d);if(!z)return '';
 // Os três preços lado a lado: pago e lançamento editáveis, atual = média de mercado.
 function vTrio(d){
   const n=(k,l)=>'<label>'+l+'<input data-d="'+k+'" type="number" inputmode="decimal" value="'+esc(d[k])+'"></label>';
-  return '<div class="full trio">'+n('preco','Pago (€)')+n('plan','Lançamento (€)')+(temMercado(d)?'<div><span>Atual</span><b>'+eur2(d.pmed)+'</b></div>':n('pman','Atual, à mão (€)'))+'</div>'+
-    (!temMercado(d)?'<p class="note full" style="margin:-4px 0 6px">'+(d.pem||d.pmanem?'A pesquisa não encontrou preço desta colheita: põe o valor atual à mão (ex.: o que vês no Wine-Searcher ou numa garrafeira).':'Sem preço de mercado: pesquisa ou põe o valor à mão.')+(d.pmanem?' Posto em '+dataPT(d.pmanem)+'.':'')+'</p>':'')+
+  const vAt=+d.pman>0?d.pman:(temMercado(d)?d.pmed:'');
+  return '<div class="full trio">'+n('preco','Pago (€)')+n('plan','Lançamento (€)')+
+    '<label>Atual (€)<input data-d="pman" type="number" inputmode="decimal" value="'+esc(vAt)+'"></label></div>'+
+    '<p class="note full" style="margin:-4px 0 6px">'+(+d.pman>0
+      ?'Valor posto por ti'+(d.pmanem?' em '+dataPT(d.pmanem):'')+'.'+(temMercado(d)?' A pesquisa deu '+eur2(d.pmed)+'. <button type="button" class="ghost" data-act="usarmercado" style="min-height:30px;padding:2px 10px">Usar o da pesquisa</button>':'')
+      :temMercado(d)?'Média da pesquisa'+(d.pem?' de '+dataPT(d.pem):'')+'. Se não estiver certo, muda o valor.'
+      :(d.pem?'A pesquisa não encontrou preço desta colheita: põe o valor atual à mão (ex.: Wine-Searcher ou uma garrafeira).':'Sem preço de mercado: pesquisa ou põe o valor à mão.'))+'</p>'+
     (+d.plan>0&&!(+d.preco>0)?'<p class="full" style="margin:-4px 0 6px"><button type="button" class="ghost" data-act="pagolanc" style="min-height:34px;padding:4px 12px">Paguei o preço de lançamento ('+eur2(d.plan)+')</button></p>':'')}
 // Parte do preço das lojas que um particular recebe ao vender (leilão, garrafeira, venda direta). À escolha; 60% por defeito.
 const pctVenda=()=>{try{return +localStorage.getItem('garrafeira-venda')||60}catch(e){return 60}};
@@ -83,8 +88,8 @@ async function lote(tipo){
     TENTADOS.add(tipo[0]+v.id);
     try{
       const vin={produtor:v.produtor,nome:v.nome,ano:v.ano||null,formato:v.formato,regiao:v.regiao,tipo:v.tipo};
-      const atual=S.vinhos.find(x=>x.id===v.id);if(!atual||(U.draft&&U.draft.id===v.id))throw new Error('ficha aberta');
-      const n=JSON.parse(JSON.stringify(atual));
+      const reg=S.vinhos.find(x=>x.id===v.id);if(!reg||(U.draft&&U.draft.id===v.id))throw new Error('ficha aberta');
+      const n=JSON.parse(JSON.stringify(reg));
       if(U.quota&&U.quota.restam>0)U.quota.restam--;
       if(tipo==='precos'){const r=await chamar({acao:'precos',motor:'google',vinho:vin});if(r.n){aplicarPrecos(n,r);U.lote&&U.lote.com++;commit(n)}}
       else{const r=await chamar({acao:'colheitas',vinho:vin});n.cfontes=r.ofertas||[];n.cem=r.pesquisado_em;if(outrasColheitas(n).some(c=>c.ano>+n.ano))U.lote&&U.lote.com++;commit(n)}

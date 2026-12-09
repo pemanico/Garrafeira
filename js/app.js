@@ -110,6 +110,7 @@ root.addEventListener('click',async e=>{
   if(a==='comprei'){const c=COMPRAS.find(x=>x.id===t.dataset.id);if(!c)return;delCompra(c.id);
     U.dup=null;U.dupOk=false;U.del=false;U.beber=null;U.ia=null;
     U.draft=W({nome:String(c.texto).replace(/\b(19|20)\d{2}\b/,'').replace(/\s+/g,' ').trim(),ano:c.ano||'',preco:c.preco_alvo??''});return render()}
+  if(a==='usarmercado'){U.draft.pman='';U.draft.pmanem='';return render()}
   if(a==='pagolanc'){U.draft.preco=U.draft.plan;return render()}
   if(a==='qmais'||a==='qmenos'){U.draft.qtd=Math.max(1,(parseInt(U.draft.qtd)||0)+(a==='qmais'?1:-1));return render()}
   if(a==='dupnovo'){U.dupOk=true;U.dup=null;return render()}
