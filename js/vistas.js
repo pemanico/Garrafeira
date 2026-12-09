@@ -94,8 +94,16 @@ const irVista=()=>scrollTo({top:0});
 /* ---------- Página inicial: acessos rápidos ---------- */
 const nGar=l=>l.reduce((s,v)=>s+(+v.qtd||0),0);
 const plural=(n,a,b)=>n+' '+(n===1?a:b);
+// Preço por garrafa que entra no valor da garrafeira (valorUnit) e de onde vem, para validar sem abrir a ficha.
+function precoLinha(v){
+  const a=atual(v);
+  if(a!=null){if(atualManual(v))return [eur(a),'à mão',''];const n=(v.pfontes||[]).filter(o=>o.incluido&&o.preco!=null).length;return [eur(a),n?plural(n,'loja','lojas'):'mercado',n===1?'pouco':'']}
+  if(+v.preco>0)return [eur(v.preco),'pago',''];
+  return ['—','sem preço','falta'];
+}
 function linha(v,extra,dir){
-  return '<button class="wine so" data-open="'+v.id+'"><span class="wl"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3>'+(extra?'<span class="wx">'+extra+'</span>':'')+'</span><span class="qty">'+(dir!==undefined?dir:'<b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span>')+'</span></button>';
+  const [pv,fonte,cls]=precoLinha(v);
+  return '<button class="wine so" data-open="'+v.id+'"><span class="wl"><h3>'+titulo(v)+' <span style="color:var(--mute)">'+esc(v.ano||'NV')+'</span></h3>'+(extra?'<span class="wx">'+extra+'</span>':'')+'</span><span class="qty">'+(dir!==undefined?dir:'<b>'+esc(v.qtd)+'</b><span class="sub">'+(+v.qtd===1?'garrafa':'garrafas')+'</span><span class="pv'+(cls?' '+cls:'')+'" title="Preço por garrafa usado no valor da garrafeira"><b>'+pv+'</b><span class="sub">'+fonte+'</span></span>')+'</span></button>';
 }
 function cabV(t,sub){return '<div class="vhead"><button class="ghost voltar" data-act="voltar" aria-label="Voltar"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div><h2>'+t+'</h2>'+(sub?'<p class="note">'+sub+'</p>':'')+'</div></div>'}
 function vInicio(){
