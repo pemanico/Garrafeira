@@ -59,6 +59,8 @@ Secrets: `SERPAPI_API_KEY` (ativo), `GEMINI_API_KEY` (lê rótulos; a pesquisa d
 - Ficha: três preços lado a lado (`vTrio`: Pago | Lançamento | Atual = média de mercado), botão "Paguei o preço de lançamento". Editar o lançamento apaga a estimativa. "Valorização" (`valoriza()`): base = preço pago, senão o de lançamento; total e %/ano desde colheita+2; também na vista Valor. No modo rápido o trio aparece logo a seguir às garrafas.
 - Texto todo em MAIÚSCULAS do rótulo passa a Nome Próprio (`capitalizar`).
 
+Arquitetura genérica, reutilizável noutros projetos: `docs/ARQUITETURA.md`.
+
 ## Como trabalhar aqui
 - Commits: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit` com os trailers pedidos na sessão; push `git -c push.negotiate=true push origin main`.
 - Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `rotulo`, entrypoint `index.ts`, verify_jwt true) **com os 3 ficheiros** (index.ts, precos.ts, lojas.ts) — o deploy substitui tudo.
